@@ -41,7 +41,7 @@
 
 ## 🚀 Quick Start
 
-For detailed platform-specific installation steps, see the [Installation Guide](INSTALLATION_GUIDE.md).
+For detailed platform-specific installation steps, see the [Installation Guide](docs/INSTALLATION_GUIDE.md).
 
 ### Windows Installation
 
@@ -175,6 +175,9 @@ MinecraftPortable/
 │   ├── assets/
 │   └── ...
 ├── cache/                              (Launcher cache)
+├── docs/
+│   └── INSTALLATION_GUIDE.md           (Installation instructions)
+├── tests/                              (Launcher tests)
 ├── start_minecraft.ps1                 (PowerShell launcher)
 ├── start_minecraft.bat                 (Batch launcher)
 ├── start_minecraft.py                  (Python launcher)
@@ -347,6 +350,7 @@ python3 start_minecraft.py
 | `start_minecraft.bat` | Alternative launcher | Windows (cmd.exe) |
 | `start_minecraft.py` | Cross-platform launcher | Windows, Linux & macOS (Python) |
 | `start_minecraft.sh` | Portable launcher | Linux (Bash) |
+| `docs/INSTALLATION_GUIDE.md` | Installation instructions | All |
 | `LICENSE` | GPL v3 License | All |
 | `README.md` | This file | All |
 
