@@ -365,6 +365,8 @@ python3 start_minecraft.py
 
 | File | Purpose | Platform |
 |------|---------|----------|
+| `.github/ISSUE_TEMPLATE/config.yml` | Issue chooser settings and support links | All |
+| `.github/ISSUE_TEMPLATE/issue.yml` | Reusable form for reporting issues and suggestions | All |
 | `start_minecraft.ps1` | Primary launcher | Windows (PowerShell) |
 | `start_minecraft.bat` | Alternative launcher | Windows (cmd.exe) |
 | `start_minecraft.py` | Cross-platform launcher | Windows, Linux & macOS (Python) |
@@ -382,7 +384,7 @@ This project is licensed under the **GNU General Public License v3.0**. See [LIC
 To report issues or suggest improvements:
 
 1. **Check existing issues:** [https://github.com/hemiipatu/MinecraftPortable/issues](https://github.com/hemiipatu/MinecraftPortable/issues)
-2. **Submit a new issue:** [https://github.com/hemiipatu/MinecraftPortable/issues/new](https://github.com/hemiipatu/MinecraftPortable/issues/new)
+2. **Submit a new issue:** [https://github.com/hemiipatu/MinecraftPortable/issues/new/choose](https://github.com/hemiipatu/MinecraftPortable/issues/new/choose)
 3. **Provide details:**
    - Operating system and version
    - Launcher script used (`start_minecraft.ps1`, `start_minecraft.bat`, `start_minecraft.py`, or `start_minecraft.sh`)
