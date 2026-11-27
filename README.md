@@ -133,6 +133,19 @@ python3 start_minecraft.py
 
 The script downloads the Minecraft Launcher disk image and copies the app into `bin/`, then downloads Java if needed.
 
+### Usage
+
+Run the launcher for your operating system from the repository root:
+
+| Platform | Command |
+|----------|---------|
+| Windows (PowerShell) | `.\start_minecraft.ps1` |
+| Windows (Command Prompt) | `start_minecraft.bat` |
+| Windows, Linux, or macOS (Python) | `python start_minecraft.py` |
+| Linux (Bash) | `./start_minecraft.sh` |
+
+The launcher creates the `bin/`, `bin/runtime/`, `cache/`, and `data/` directories when needed and uses `data/` for portable Minecraft working data.
+
 ## 🏗️ Architecture Diagram
 
 ```
@@ -185,7 +198,7 @@ MinecraftPortable/
 └── README.md
 ```
 
-## 🔧 Components
+## 🧩 Components
 
 ### 1. **start_minecraft.ps1** - PowerShell Launcher
 - **Platform:** Windows (PowerShell 5.0+)
@@ -335,7 +348,7 @@ python3 -m pip install requests  # If custom downloader is used
 python3 start_minecraft.py
 ```
 
-## 🔐 Security
+## 🔒 Security
 
 - **No system modification:** Portable installation makes no changes to Windows Registry or system files
 - **Local storage:** All game data remains in the portable directory; no files written to `%appdata%`
@@ -348,7 +361,7 @@ python3 start_minecraft.py
 - CodeQL scans Python and GitHub Actions workflows on pushes, pull requests, and weekly. It does not analyze the batch, shell, or PowerShell launchers.
 - CodeQL alerts appear in the repository's Security tab. Code scanning must be available and enabled for the repository; disable CodeQL default setup if using this advanced workflow.
 
-## 📝 File Reference
+## 📚 File Reference
 
 | File | Purpose | Platform |
 |------|---------|----------|
