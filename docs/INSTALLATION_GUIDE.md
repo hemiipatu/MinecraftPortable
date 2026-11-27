@@ -143,6 +143,8 @@ MinecraftPortable/
 │   └── runtime/         # Downloaded Adoptium Java runtime
 ├── data/                # Minecraft working data
 ├── cache/               # Created by the Linux shell launcher
+├── docs/                # Installation guide
+├── tests/               # Launcher tests
 └── start_minecraft.*    # Platform launcher scripts
 ```
 
@@ -199,11 +201,11 @@ Start Minecraft using one of the project scripts. These scripts pass the project
 | `start_minecraft.bat` | Windows Command Prompt setup and launcher |
 | `start_minecraft.py` | Python launcher for Windows, Linux, and macOS |
 | `start_minecraft.sh` | Linux setup and launcher |
-| `README.md` | Project overview and component details |
+| [README.md](../README.md) | Project overview and component details |
 
 ## 📄 License
 
-MinecraftPortable is licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE) for details.
+MinecraftPortable is licensed under the GNU General Public License v3.0. See [LICENSE](../LICENSE) for details.
 
 ## 🤝 Contributing
 
