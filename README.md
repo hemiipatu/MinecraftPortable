@@ -342,6 +342,12 @@ python3 start_minecraft.py
 - **Official sources:** Launcher and Java downloaded from official Mojang and Adoptium repositories
 - **Standalone:** Game doesn't depend on system-wide Java installation, reducing compatibility issues
 
+### Automated Checks
+
+- CI runs launcher tests on Python 3.8 and 3.14, Ruff on Python files, and ShellCheck on the Linux launcher.
+- CodeQL scans Python and GitHub Actions workflows on pushes, pull requests, and weekly. It does not analyze the batch, shell, or PowerShell launchers.
+- CodeQL alerts appear in the repository's Security tab. Code scanning must be available and enabled for the repository; disable CodeQL default setup if using this advanced workflow.
+
 ## 📝 File Reference
 
 | File | Purpose | Platform |
