@@ -5,6 +5,7 @@ import subprocess
 import shutil
 import zipfile
 import tarfile
+import tempfile
 from pathlib import Path
 
 # Optional dependency: requests is needed only when a download is required.
@@ -19,6 +20,7 @@ JAVA_LTS_VERSION = "25"
 # Launcher configuration
 LAUNCHER_URL_WIN = "https://launcher.mojang.com/download/Minecraft.exe"
 LAUNCHER_URL_LINUX_TAR = "https://launcher.mojang.com/download/Minecraft.tar.gz"
+LAUNCHER_URL_MAC = "https://launcher.mojang.com/download/Minecraft.dmg"
 
 # Paths
 LOCATION_ROOT = Path(sys.argv[0]).resolve().parent
@@ -38,15 +40,16 @@ if SYSTEM == "Windows":
     LAUNCHER_DOWNLOAD_FILE = LAUNCHER_PATH
     
 elif SYSTEM == "Darwin": # macOS
-    # Install the .app bundle manually under bin before running this script.
-    LAUNCHER_URL = None 
+    LAUNCHER_URL = LAUNCHER_URL_MAC
     LAUNCHER_FILENAME = "MinecraftLauncher.app"
     LAUNCHER_PATH = BIN_DIR / LAUNCHER_FILENAME
+    LAUNCHER_DOWNLOAD_FILE = BIN_DIR / "MinecraftLauncher.dmg"
     
 else: # Linux
     LAUNCHER_URL = LAUNCHER_URL_LINUX_TAR
     LAUNCHER_DOWNLOAD_FILE = BIN_DIR / "MinecraftLauncher.tar.gz"
-    LAUNCHER_PATH = BIN_DIR / "minecraft-launcher"
+    linux_launcher = BIN_DIR / "minecraft-launcher"
+    LAUNCHER_PATH = linux_launcher if linux_launcher.is_file() else linux_launcher / "minecraft-launcher"
     
 # Java runtime paths
 if SYSTEM == "Windows":
@@ -130,6 +133,31 @@ def safe_extract_tar(archive_path: Path, destination: Path) -> None:
                 raise RuntimeError(f"Unsafe TAR member: {member.name}")
         archive.extractall(destination)
 
+
+def install_macos_launcher(archive_path: Path) -> None:
+    mount_path = Path(tempfile.mkdtemp(prefix="minecraft-launcher-mount-"))
+    mounted = False
+    try:
+        subprocess.run(
+            ["hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", str(mount_path), str(archive_path)],
+            check=True,
+        )
+        mounted = True
+        apps = list(mount_path.glob("*.app"))
+        if len(apps) != 1 or not (apps[0] / "Contents" / "MacOS").is_dir():
+            raise RuntimeError("The disk image does not contain exactly one valid launcher app.")
+        with tempfile.TemporaryDirectory(prefix=".launcher-", dir=BIN_DIR) as temporary_dir:
+            staged_app = Path(temporary_dir) / LAUNCHER_FILENAME
+            subprocess.run(["ditto", str(apps[0]), str(staged_app)], check=True)
+            subprocess.run(["hdiutil", "detach", str(mount_path)], check=True)
+            mounted = False
+            staged_app.replace(LAUNCHER_PATH)
+    finally:
+        if mounted:
+            subprocess.run(["hdiutil", "detach", str(mount_path)], check=True)
+        mount_path.rmdir()
+
+
 # Download and install launcher
 def check_and_install_launcher():
     """Checks for, downloads, and prepares the Minecraft Launcher."""
@@ -149,24 +177,30 @@ def check_and_install_launcher():
         if not download_file(LAUNCHER_URL, LAUNCHER_DOWNLOAD_FILE):
             sys.exit(1)
             
-    elif SYSTEM == "Darwin":
-        print(f"❌ ERROR: Official macOS installer is not portable.")
-        print(f"Please manually download the launcher and drag the **{LAUNCHER_FILENAME}** bundle into the '{BIN_DIR}' directory.")
-        sys.exit(1)
-
-    elif SYSTEM == "Linux":
+    elif SYSTEM in ("Darwin", "Linux"):
         if not download_file(LAUNCHER_URL, LAUNCHER_DOWNLOAD_FILE):
             sys.exit(1)
-        
-        print("Extracting Linux launcher...")
+
         try:
-            safe_extract_tar(LAUNCHER_DOWNLOAD_FILE, BIN_DIR)
-            
-            LAUNCHER_DOWNLOAD_FILE.unlink()
-            LAUNCHER_PATH.chmod(0o755)
-        except Exception as e:
-            print(f"ERROR: Failed to extract Linux Launcher. Error: {e}")
+            if SYSTEM == "Darwin":
+                print("Copying macOS launcher from disk image...")
+                install_macos_launcher(LAUNCHER_DOWNLOAD_FILE)
+            else:
+                print("Extracting Linux launcher...")
+                with tempfile.TemporaryDirectory(prefix=".launcher-", dir=BIN_DIR) as temporary_dir:
+                    extract_path = Path(temporary_dir)
+                    safe_extract_tar(LAUNCHER_DOWNLOAD_FILE, extract_path)
+                    executable = extract_path / "minecraft-launcher" / "minecraft-launcher"
+                    if not executable.is_file():
+                        raise RuntimeError("The launcher executable was not found in the archive.")
+                    executable.chmod(0o755)
+                    LAUNCHER_PATH.parent.mkdir(parents=True, exist_ok=True)
+                    executable.replace(LAUNCHER_PATH)
+        except (OSError, RuntimeError, tarfile.TarError, subprocess.SubprocessError) as e:
+            print(f"ERROR: Failed to install Minecraft Launcher: {e}")
             sys.exit(1)
+        finally:
+            LAUNCHER_DOWNLOAD_FILE.unlink(missing_ok=True)
             
     if not LAUNCHER_PATH.exists():
         print("ERROR: Failed to verify Minecraft Launcher installation. Exiting.")

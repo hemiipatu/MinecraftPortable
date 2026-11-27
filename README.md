@@ -25,17 +25,23 @@
 
 ### Windows
 - **Windows 10 or 11**
-- **PowerShell 5.0+** (built-in) OR **cmd.exe** OR **Python 3.6+**
+- **PowerShell 5.0+** (built-in) OR **cmd.exe** OR **Python 3.8+**
 - **Internet connection** for initial setup (downloads launcher and Java)
 - **~1-2 GB free disk space** (launcher + Java runtime)
 
 ### Linux
 - **Linux distribution** with `bash` and standard utilities
-- **Minecraft Launcher** (system-installed via your package manager, or)
-- **Python 3.6+** for automatic launcher download
+- **Python 3.8+** and `requests` when using the Python launcher
 - **~1-2 GB free disk space** for game data
 
+### macOS
+- **Python 3.8+** and `requests` for automatic downloads
+- **Internet connection** for initial setup
+- The bundled Java download targets x64; Apple Silicon Macs may require Rosetta
+
 ## 🚀 Quick Start
+
+For detailed platform-specific installation steps, see the [Installation Guide](INSTALLATION_GUIDE.md).
 
 ### Windows Installation
 
@@ -72,7 +78,7 @@
 
 #### Using Python
 
-1. **Ensure Python 3.6+ is installed:**
+1. **Ensure Python 3.8+ is installed:**
    ```powershell
    python --version
    ```
@@ -84,7 +90,7 @@
 
 ### Linux Installation
 
-#### Using Shell Script (System Launcher)
+#### Using Shell Script
 
 1. **Clone the repository:**
    ```bash
@@ -102,19 +108,30 @@
    ./start_minecraft.sh
    ```
 
-   Requires `minecraft-launcher` to be installed system-wide.
+   The script downloads the Minecraft Launcher and Java if needed.
 
 #### Using Python
 
-1. **Make the script executable:**
+1. **Install the download dependency:**
    ```bash
-   chmod +x start_minecraft.py
+   python3 -m pip install requests
    ```
 
 2. **Run the launcher:**
    ```bash
    python3 start_minecraft.py
    ```
+
+### macOS Installation
+
+Install `requests` for Python 3.8+ and run the Python launcher:
+
+```bash
+python3 -m pip install requests
+python3 start_minecraft.py
+```
+
+The script downloads the Minecraft Launcher disk image and copies the app into `bin/`, then downloads Java if needed.
 
 ## 🏗️ Architecture Diagram
 
@@ -143,7 +160,9 @@ After first run, the following structure is created:
 ```
 MinecraftPortable/
 ├── bin/
-│   ├── MinecraftLauncher.exe           (Downloaded official launcher)
+│   ├── MinecraftLauncher.exe           (Windows launcher; platform-dependent)
+│   ├── minecraft-launcher/             (Linux launcher)
+│   ├── MinecraftLauncher.app/          (macOS launcher)
 │   └── runtime/
 │       └── temurin-25/                 (Extracted Java JDK)
 │           ├── bin/
@@ -181,18 +200,18 @@ MinecraftPortable/
 - **Best for:** Legacy Windows systems or batch-only environments
 
 ### 3. **start_minecraft.py** - Python Launcher
-- **Platform:** Windows and Linux
+- **Platform:** Windows, Linux, and macOS
 - **Features:**
-  - Cross-platform launcher using Python 3.6+
+  - Cross-platform launcher using Python 3.8+
   - Automatic platform detection
 - **Best for:** Users with Python installed
 
 ### 4. **start_minecraft.sh** - Shell Launcher
 - **Platform:** Linux
 - **Features:**
-  - Uses system-installed `minecraft-launcher`
+  - Downloads Minecraft Launcher to `bin/` if missing
   - Lightweight and efficient
-- **Best for:** Linux users with launcher already installed
+- **Best for:** Linux users with Bash, curl, and tar
 
 ## ⚙️ Configuration
 
@@ -326,8 +345,8 @@ python3 start_minecraft.py
 |------|---------|----------|
 | `start_minecraft.ps1` | Primary launcher | Windows (PowerShell) |
 | `start_minecraft.bat` | Alternative launcher | Windows (cmd.exe) |
-| `start_minecraft.py` | Cross-platform launcher | Windows & Linux (Python) |
-| `start_minecraft.sh` | System launcher | Linux (Bash) |
+| `start_minecraft.py` | Cross-platform launcher | Windows, Linux & macOS (Python) |
+| `start_minecraft.sh` | Portable launcher | Linux (Bash) |
 | `LICENSE` | GPL v3 License | All |
 | `README.md` | This file | All |
 

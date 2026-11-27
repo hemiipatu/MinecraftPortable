@@ -10,6 +10,9 @@ ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 JAVA_HOME="${ROOT_DIR}/bin/runtime/temurin-${JAVA_LTS_VERSION}"
 JAVA_EXTRACT_PATH="${ROOT_DIR}/bin/runtime/temurin-${JAVA_LTS_VERSION}-extract"
 DATA_DIR="${ROOT_DIR}/data"
+LAUNCHER_DIR="${ROOT_DIR}/bin/minecraft-launcher"
+LAUNCHER_PATH="${LAUNCHER_DIR}/minecraft-launcher"
+LAUNCHER_URL="https://launcher.mojang.com/download/Minecraft.tar.gz"
 
 # Adoptium returns the latest patch for the configured LTS feature release.
 JAVA_URL_BASE="https://api.adoptium.net/v3/binary/latest/${JAVA_LTS_VERSION}/ga/linux/x64/jdk/hotspot/normal/eclipse?project=jdk"
@@ -43,9 +46,27 @@ download_and_extract_java() {
 }
 
 check_and_start() {
-    if ! command -v minecraft-launcher >/dev/null 2>&1; then
-        echo "ERROR: The 'minecraft-launcher' command was not found in PATH. Install it before running this script."
-        return 1
+    if [ -f "${LAUNCHER_DIR}" ]; then
+        LAUNCHER_PATH="${LAUNCHER_DIR}"
+    fi
+    if [ ! -f "${LAUNCHER_PATH}" ]; then
+        echo "Minecraft Launcher not found. Downloading..."
+        local extract_path
+        extract_path="$(mktemp -d "${ROOT_DIR}/bin/.launcher-XXXXXX")"
+        if ! curl -fsSL "${LAUNCHER_URL}" | tar -xz -C "${extract_path}" minecraft-launcher/minecraft-launcher; then
+            rm -rf "${extract_path}"
+            echo "ERROR: Failed to download or extract Minecraft Launcher."
+            return 1
+        fi
+        if [ ! -f "${extract_path}/minecraft-launcher/minecraft-launcher" ]; then
+            rm -rf "${extract_path}"
+            echo "ERROR: Minecraft Launcher executable was not found in the archive."
+            return 1
+        fi
+        chmod +x "${extract_path}/minecraft-launcher/minecraft-launcher"
+        mkdir -p "${LAUNCHER_DIR}"
+        mv "${extract_path}/minecraft-launcher/minecraft-launcher" "${LAUNCHER_PATH}"
+        rm -rf "${extract_path}"
     fi
 
     if [ ! -f "${JAVA_HOME_BIN}" ]; then
@@ -59,7 +80,7 @@ check_and_start() {
     export JAVA_HOME="${JAVA_HOME}"
     export PATH="${JAVA_HOME}/bin:${PATH}"
     
-    minecraft-launcher "--workDir" "${DATA_DIR}" &
+    "${LAUNCHER_PATH}" "--workDir" "${DATA_DIR}" &
     
     echo "Script finished. Check your desktop for the Minecraft Launcher window."
 }
