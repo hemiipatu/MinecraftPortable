@@ -1,8 +1,14 @@
 @echo off
+:: Synopsis:
+::   Set up and launch Minecraft portably on Windows.
+:: Description:
+::   Download the Minecraft Launcher and Adoptium JDK when missing, and store
+::   launcher and game data beneath the script directory.
+:: Notes:
+::   The Adoptium endpoint selects the latest patch for the configured LTS release.
+
 title Minecraft 'portable' launcher.
 color 02
-
-:: Portable Minecraft launcher for Windows.
 
 :: Configuration
 set "java_lts=25"

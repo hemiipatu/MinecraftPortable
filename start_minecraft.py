@@ -1,3 +1,14 @@
+"""
+Synopsis: 
+    Set up and launch Minecraft portably on Windows, Linux, and macOS.
+Description:
+    Download the Minecraft Launcher and Adoptium JDK when missing, and store
+    launcher and game data beneath the script directory.
+Notes:
+    Downloads require requests. Adoptium selects the latest patch for the
+    configured LTS release.
+"""
+
 import os
 import platform
 import shutil

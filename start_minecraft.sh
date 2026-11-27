@@ -1,5 +1,13 @@
 #!/bin/bash
 
+# Synopsis:
+#   Set up and launch Minecraft portably on Linux.
+# Description:
+#   Download the Minecraft Launcher and Adoptium JDK when missing, and store
+#   launcher and game data beneath the script directory.
+# Notes:
+#   The Adoptium endpoint selects the latest patch for the configured LTS release.
+
 # Fail on command and pipeline errors.
 set -eo pipefail
 
