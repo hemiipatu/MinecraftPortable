@@ -1,11 +1,12 @@
 import os
-import sys
 import platform
-import subprocess
 import shutil
-import zipfile
+import subprocess
+import sys
 import tarfile
 import tempfile
+import zipfile
+import zlib
 from pathlib import Path
 
 # Optional dependency: requests is needed only when a download is required.
@@ -89,14 +90,12 @@ def download_file(url: str, destination: Path, headers=None) -> bool:
                     if chunk:
                         f.write(chunk)
         if temporary_path.stat().st_size == 0:
-            raise ValueError("The server returned an empty file.")
+            print(f"ERROR: Failed to download {filename}. The server returned an empty file.")
+            return False
         os.replace(temporary_path, destination)
         return True
-    except requests.exceptions.RequestException as e:
+    except (requests.exceptions.RequestException, OSError) as e:
         print(f"ERROR: Failed to download {filename}. Error: {e}")
-        return False
-    except Exception as e:
-        print(f"ERROR: An unexpected error occurred during download: {e}")
         return False
     finally:
         temporary_path.unlink(missing_ok=True)
@@ -245,13 +244,13 @@ def check_and_install_java():
         
         JAVA_ARCHIVE_PATH.unlink()
         
-    except Exception as e:
-        shutil.rmtree(extract_path, ignore_errors=True)
+    except (OSError, RuntimeError, tarfile.TarError, zipfile.BadZipFile, EOFError, zlib.error) as e:
         print(f"ERROR: Failed to extract Java Runtime. Error: {e}")
         sys.exit(1)
     finally:
         JAVA_ARCHIVE_PATH.unlink(missing_ok=True)
-        shutil.rmtree(extract_path, ignore_errors=True)
+        if extract_path.exists():
+            shutil.rmtree(extract_path)
         
     if not JAVA_EXE_PATH.exists():
         print("ERROR: Failed to verify extracted Java Runtime. Exiting.")
@@ -282,7 +281,7 @@ def start_minecraft():
     except FileNotFoundError:
         print(f"ERROR: Launcher executable not found at {LAUNCHER_PATH}. Exiting.")
         sys.exit(1)
-    except Exception as e:
+    except OSError as e:
         print(f"An error occurred while starting the launcher: {e}")
         sys.exit(1)
 

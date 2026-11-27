@@ -7,9 +7,9 @@ import tarfile
 import tempfile
 import time
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
-
 
 ROOT = Path(__file__).resolve().parent.parent
 SPEC = importlib.util.spec_from_file_location("portable_launcher", ROOT / "start_minecraft.py")
@@ -42,6 +42,90 @@ class PythonLauncherTests(unittest.TestCase):
         for patch in self.patches:
             patch.start()
             self.addCleanup(patch.stop)
+
+    def test_download_errors_are_reported_and_partial_files_removed(self):
+        class RequestError(Exception):
+            pass
+
+        destination = self.root / "download"
+        response = mock.MagicMock()
+        response.__enter__.return_value = response
+        response.iter_content.return_value = []
+        requests = mock.Mock()
+        requests.exceptions.RequestException = RequestError
+        requests.get.return_value = response
+
+        with mock.patch.object(launcher, "requests", requests), \
+             redirect_stdout(io.StringIO()) as output:
+            self.assertFalse(launcher.download_file("https://example.test", destination))
+        self.assertIn("empty file", output.getvalue())
+        self.assertFalse(destination.exists())
+        self.assertFalse(destination.with_name("download.part").exists())
+
+        for error in (RequestError("network unavailable"), PermissionError("disk unavailable")):
+            with self.subTest(error=error):
+                requests.get.side_effect = error
+                with mock.patch.object(launcher, "requests", requests), \
+                     redirect_stdout(io.StringIO()) as output:
+                    self.assertFalse(launcher.download_file("https://example.test", destination))
+                self.assertIn(str(error), output.getvalue())
+
+    def test_unexpected_download_errors_are_not_hidden(self):
+        requests = mock.Mock()
+        requests.exceptions.RequestException = ConnectionError
+        requests.get.side_effect = TypeError("programming error")
+
+        with mock.patch.object(launcher, "requests", requests), \
+             self.assertRaisesRegex(TypeError, "programming error"):
+            launcher.download_file("https://example.test", self.root / "download")
+
+    def test_invalid_java_archive_is_reported_and_cleaned_up(self):
+        archive = self.bin / "runtime" / "java.zip"
+        archive.parent.mkdir(parents=True)
+
+        def download(url, output):
+            output.write_bytes(b"not a zip archive")
+            return True
+
+        with mock.patch.object(launcher, "JAVA_ARCHIVE_PATH", archive), \
+             mock.patch.object(launcher, "JAVA_ARCHIVE_EXT", "zip"), \
+             mock.patch.object(launcher, "JAVA_EXE_PATH", self.root / "missing-java"), \
+             mock.patch.object(launcher, "download_file", side_effect=download), \
+             redirect_stdout(io.StringIO()) as output, \
+             self.assertRaises(SystemExit):
+            launcher.check_and_install_java()
+        self.assertIn("Failed to extract Java Runtime", output.getvalue())
+        self.assertFalse(archive.exists())
+        self.assertFalse((archive.parent / f"temurin-{launcher.JAVA_LTS_VERSION}-extract").exists())
+
+    def test_unexpected_java_error_is_not_hidden_and_is_cleaned_up(self):
+        archive = self.bin / "runtime" / "java.zip"
+        archive.parent.mkdir(parents=True)
+
+        def download(url, output):
+            output.write_bytes(b"archive")
+            return True
+
+        with mock.patch.object(launcher, "JAVA_ARCHIVE_PATH", archive), \
+             mock.patch.object(launcher, "JAVA_ARCHIVE_EXT", "zip"), \
+             mock.patch.object(launcher, "JAVA_EXE_PATH", self.root / "missing-java"), \
+             mock.patch.object(launcher, "download_file", side_effect=download), \
+             mock.patch.object(launcher, "safe_extract_zip", side_effect=TypeError("programming error")), \
+             self.assertRaisesRegex(TypeError, "programming error"):
+            launcher.check_and_install_java()
+        self.assertFalse(archive.exists())
+        self.assertFalse((archive.parent / f"temurin-{launcher.JAVA_LTS_VERSION}-extract").exists())
+
+    def test_launch_os_errors_are_reported_but_unexpected_errors_propagate(self):
+        with mock.patch.object(launcher.subprocess, "Popen", side_effect=PermissionError("denied")), \
+             redirect_stdout(io.StringIO()) as output, \
+             self.assertRaises(SystemExit):
+            launcher.start_minecraft()
+        self.assertIn("denied", output.getvalue())
+
+        with mock.patch.object(launcher.subprocess, "Popen", side_effect=TypeError("programming error")), \
+             self.assertRaisesRegex(TypeError, "programming error"):
+            launcher.start_minecraft()
 
     def test_linux_installs_nested_executable_and_reuses_it(self):
         archive = self.root / "source.tar.gz"
@@ -76,9 +160,9 @@ class PythonLauncherTests(unittest.TestCase):
         with mock.patch.object(launcher, "SYSTEM", "Linux"), \
              mock.patch.object(launcher, "LAUNCHER_PATH", destination), \
              mock.patch.object(launcher, "LAUNCHER_DOWNLOAD_FILE", self.bin / "download.tar.gz"), \
-             mock.patch.object(launcher, "download_file", side_effect=download):
-            with self.assertRaises(SystemExit):
-                launcher.check_and_install_launcher()
+             mock.patch.object(launcher, "download_file", side_effect=download), \
+             self.assertRaises(SystemExit):
+            launcher.check_and_install_launcher()
         self.assertFalse(destination.exists())
         self.assertFalse((self.bin / "download.tar.gz").exists())
 
@@ -130,9 +214,9 @@ class PythonLauncherTests(unittest.TestCase):
              mock.patch.object(launcher, "LAUNCHER_PATH", destination), \
              mock.patch.object(launcher, "LAUNCHER_DOWNLOAD_FILE", self.bin / "download.dmg"), \
              mock.patch.object(launcher, "download_file", side_effect=download), \
-             mock.patch.object(launcher.subprocess, "run", side_effect=run):
-            with self.assertRaises(SystemExit):
-                launcher.check_and_install_launcher()
+             mock.patch.object(launcher.subprocess, "run", side_effect=run), \
+             self.assertRaises(SystemExit):
+            launcher.check_and_install_launcher()
 
         self.assertEqual(calls, [["hdiutil", "attach"], ["hdiutil", "detach"]])
         self.assertFalse(destination.exists())
@@ -161,9 +245,9 @@ class PythonLauncherTests(unittest.TestCase):
              mock.patch.object(launcher, "LAUNCHER_PATH", destination), \
              mock.patch.object(launcher, "LAUNCHER_DOWNLOAD_FILE", self.bin / "download.dmg"), \
              mock.patch.object(launcher, "download_file", side_effect=download), \
-             mock.patch.object(launcher.subprocess, "run", side_effect=run):
-            with self.assertRaises(SystemExit):
-                launcher.check_and_install_launcher()
+             mock.patch.object(launcher.subprocess, "run", side_effect=run), \
+             self.assertRaises(SystemExit):
+            launcher.check_and_install_launcher()
 
         self.assertEqual([call[0] for call in calls], ["hdiutil", "ditto", "hdiutil"])
         self.assertEqual(calls[-1][1], "detach")
@@ -219,7 +303,7 @@ class ShellLauncherTests(unittest.TestCase):
 
             result = subprocess.run(
                 ["bash", str(root / "start_minecraft.sh")],
-                env=env, capture_output=True, text=True,
+                env=env, capture_output=True, text=True, check=False,
             )
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("Failed to download or extract Minecraft Launcher", result.stdout)
