@@ -8,6 +8,7 @@
 [![Maintenance](https://img.shields.io/badge/maintained%3f-yes-green.svg?style=for-the-badge)](https://github.com/hemiipatu/minecraftportable/graphs/commit-activity)
 ![GitHub contributors](https://img.shields.io/github/contributors/hemiipatu/minecraftportable?style=for-the-badge)
 ![GitHub commit activity](https://img.shields.io/github/commit-activity/m/hemiipatu/minecraftportable?style=for-the-badge)
+[![CI](https://img.shields.io/github/actions/workflow/status/hemiipatu/minecraftportable/ci.yml?branch=master&label=ci&style=for-the-badge)](https://github.com/hemiipatu/MinecraftPortable/actions/workflows/ci.yml)
 
 ## 📋 Overview
 
@@ -360,6 +361,8 @@ python3 start_minecraft.py
 - CI runs launcher tests on Python 3.8 and 3.14, Ruff on Python files, and ShellCheck on the Linux launcher.
 - CodeQL scans Python and GitHub Actions workflows on pushes, pull requests, and weekly. It does not analyze the batch, shell, or PowerShell launchers.
 - CodeQL alerts appear in the repository's Security tab. Code scanning must be available and enabled for the repository; disable CodeQL default setup if using this advanced workflow.
+- A weekly health check confirms the Minecraft Launcher downloads and the Adoptium Java API are reachable, and opens an issue when one fails.
+- Dependabot keeps the GitHub Actions up to date weekly.
 
 ## 📚 File Reference
 
@@ -367,6 +370,11 @@ python3 start_minecraft.py
 |------|---------|----------|
 | `.github/ISSUE_TEMPLATE/config.yml` | Issue chooser settings and support links | All |
 | `.github/ISSUE_TEMPLATE/issue.yml` | Reusable form for reporting issues and suggestions | All |
+| `.github/workflows/ci.yml` | Launcher tests, Ruff and ShellCheck | Linux |
+| `.github/workflows/codeql.yml` | CodeQL security analysis | Linux |
+| `.github/workflows/source_health.yml` | Weekly check of the launcher and Java download sources | All |
+| `.github/dependabot.yml` | Weekly GitHub Actions updates | All |
+| `tests/` | Launcher tests | Python |
 | `start_minecraft.ps1` | Primary launcher | Windows (PowerShell) |
 | `start_minecraft.bat` | Alternative launcher | Windows (cmd.exe) |
 | `start_minecraft.py` | Cross-platform launcher | Windows, Linux & macOS (Python) |
