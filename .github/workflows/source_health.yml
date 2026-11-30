@@ -1,0 +1,125 @@
+name: Upstream Service Health Check
+
+on:
+  schedule:
+    - cron: '0 0 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-health:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      contents: read
+
+    steps:
+      - name: Validate Upstream HTTP Endpoints
+        id: health_check
+        run: |
+          python - <<'PY'
+          import os, urllib.request, urllib.error
+
+          def table_cell(value):
+              return str(value).replace('|', '\\|').replace('`', "'").replace('\r', ' ').replace('\n', ' ').strip()
+
+          # The services the launchers download from (see start_minecraft.ps1 and start_minecraft.py).
+          # `content` is text the response must contain, if any.
+          SERVICES = [
+              ('Minecraft Launcher (Windows)', 'https://launcher.mojang.com/download/Minecraft.exe', None),
+              ('Minecraft Launcher (Linux)', 'https://launcher.mojang.com/download/Minecraft.tar.gz', None),
+              ('Minecraft Launcher (macOS)', 'https://launcher.mojang.com/download/Minecraft.dmg', None),
+              ('Java releases (Adoptium API)', 'https://api.adoptium.net/v3/info/available_releases', 'available_lts_releases'),
+          ]
+
+          headers = {'User-Agent': 'Mozilla/5.0 (MinecraftPortableHealthCheck/1.0)'}
+          failed = []
+
+          print('Starting upstream service HTTP health checks...\n')
+
+          for name, url, content in SERVICES:
+              try:
+                  req = urllib.request.Request(url, headers=headers)
+                  with urllib.request.urlopen(req, timeout=15) as response:
+                      body = response.read(1_000_000).decode('utf-8', 'replace') if content is not None else ''
+                      if content is not None and content not in body:
+                          failed.append((name, url, f'Response did not contain {content}'))
+              except urllib.error.HTTPError as e:
+                  # A CDN root answering 4xx is still up; only server errors count as failures.
+                  if e.code >= 500 or content is not None:
+                      failed.append((name, url, f'HTTP Status {e.code}'))
+              except Exception as e:
+                  failed.append((name, url, str(e)))
+
+          print(f'Done. Checked {len(SERVICES)} upstream services.')
+
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as env_out:
+              if failed:
+                  print(f'Found {len(failed)} failing upstream services.')
+                  report = []
+                  report.append('### ⚠️ Upstream Service Health Check Failures\n')
+                  report.append(f'The scheduled health check detected **{len(failed)}** unreachable or failing services out of **{len(SERVICES)}** that the launchers depend on.\n')
+                  report.append('| Service | URL | Error / Status |')
+                  report.append('| :--- | :--- | :--- |')
+                  for name, url, err in failed:
+                      report.append(f'| **{table_cell(name)}** | {table_cell(url)} | `{table_cell(err)}` |')
+                  report.append('\n*Please check whether these services moved or are permanently offline and update the launchers accordingly.*')
+                  with open('health_report.md', 'w', encoding='utf-8') as rf:
+                      rf.write('\n'.join(report))
+                  env_out.write('FAILED=true\n')
+                  env_out.write(f'FAIL_COUNT={len(failed)}\n')
+              else:
+                  print('All upstream services are healthy and reachable!')
+                  env_out.write('FAILED=false\n')
+          PY
+
+      - name: Create Issue on Health Check Failure
+        if: steps.health_check.outputs.FAILED == 'true'
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const fs = require('fs');
+            const reportBody = fs.readFileSync('health_report.md', 'utf8');
+
+            for (const label of [
+              { name: 'broken-source', color: 'b60205', description: 'A service the launchers download from is failing' },
+              { name: 'automated', color: 'ededed', description: 'Opened by repository automation' }
+            ]) {
+              try {
+                await github.rest.issues.getLabel({ owner: context.repo.owner, repo: context.repo.repo, name: label.name });
+              } catch (error) {
+                if (error.status !== 404) throw error;
+                try {
+                  await github.rest.issues.createLabel({ owner: context.repo.owner, repo: context.repo.repo, ...label });
+                } catch (createError) {
+                  if (createError.status !== 422) throw createError;
+                }
+              }
+            }
+
+            const existingIssues = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'broken-source,automated'
+            });
+
+            if (existingIssues.data.length > 0) {
+              const issueNumber = existingIssues.data[0].number;
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issueNumber,
+                body: `**Update:** Weekly health check still detecting issues:\n\n` + reportBody
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: '⚠️ [Service Health]: Unreachable Upstream Services Detected',
+                body: reportBody,
+                labels: ['broken-source', 'automated']
+              });
+            }
