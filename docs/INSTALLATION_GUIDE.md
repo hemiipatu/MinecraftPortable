@@ -1,53 +1,68 @@
-# MinecraftPortable Installation Guide
+# 📘 Installation Guide - Minecraft Portable
 
-> Install and run Minecraft Portable with the launcher script best suited to your operating system.
+A step-by-step guide to install, verify, update and troubleshoot Minecraft Portable with the launcher script best suited to your operating system.
 
-## 📋 Overview
+## 📋 Table of Contents
 
-MinecraftPortable keeps the launcher, Java runtime, and Minecraft working data under the project folder. On first run, the selected script creates the required folders and downloads missing components where supported.
+1. [Requirements](#️-requirements)
+2. [Installation](#-installation)
+3. [Verification Steps](#-verification-steps)
+4. [Updating](#-updating)
+5. [Troubleshooting](#-troubleshooting)
+6. [Uninstallation](#️-uninstallation)
+7. [Security Notes](#-security-notes)
+8. [Support and Related Resources](#-support-and-related-resources)
+
+---
 
 ## ⚙️ Requirements
 
-### Windows
+### Prerequisites Checklist
 
-- Windows 10 or 11
-- Internet access for the first run
-- About 1–2 GB of free disk space
-- Use PowerShell, Command Prompt, or Python 3.8+ depending on the launcher script
+- [ ] **Windows 10 or 11** with PowerShell, Command Prompt or Python 3.8+, **or**
+- [ ] **Linux** with Bash, `curl` and `tar` for the shell script, or Python 3.8+ for the Python script, **or**
+- [ ] **macOS** with Python 3.8+ (the bundled Java download targets x64; Apple Silicon Macs may require Rosetta)
+- [ ] **The `requests` package** for the Python script, when it needs to download a component
+- [ ] **Internet access** for the first run
+- [ ] **About 1–2 GB of free disk space**
+- [ ] **A writable folder** for the project; administrator/root access is not normally required
 
-### Linux
+### What Gets Installed
 
-- A Linux distribution with Bash, `curl`, and `tar` to use the shell script, or Python 3.8+ to use the Python script
-- Internet access for the first run
-- About 1–2 GB of free disk space
-- The Python script requires the `requests` package when it needs to download a component
+On first run, the selected script creates the required folders and downloads missing components:
 
-### macOS
+```text
+MinecraftPortable/
+├── bin/                 # Downloaded Minecraft Launcher
+│   └── runtime/         # Downloaded Adoptium Java runtime
+├── data/                # Minecraft working data
+├── cache/               # Created by the Linux shell launcher
+├── docs/                # Installation guide
+├── tests/               # Launcher tests
+└── start_minecraft.*    # Platform launcher scripts
+```
 
-- macOS and Python 3.8+
-- Internet access for the first run
-- About 1–2 GB of free disk space
-- The Python script requires the `requests` package when it needs to download a component
-- The bundled Java download targets x64; Apple Silicon Macs may require Rosetta
+This installation will:
+- ✅ Download the official Minecraft Launcher and Adoptium Java 25 into the project folder
+- ✅ Keep Minecraft's working data in `data`
+- ✅ **NOT** install the launcher or Java system-wide, or write to `%appdata%` or `~/.minecraft`
 
-## 🚀 Quick Start
+---
 
-1. Download and extract this repository, or clone it:
+## 🚀 Installation
 
-   ```bash
-   git clone https://github.com/hemiipatu/MinecraftPortable.git
-   cd MinecraftPortable
-   ```
+### Step 1: Download Minecraft Portable
 
-2. Choose the instructions for your operating system below.
+Download and extract this repository, or clone it:
 
-3. Sign in to the Minecraft Launcher when it opens. The launcher may download game files on its first start.
+```bash
+git clone https://github.com/hemiipatu/MinecraftPortable.git
+cd MinecraftPortable
+```
 
-Keep the project folder in a location where you have permission to create and modify files. Administrator/root access is not normally required.
+### Step 2: Run the Launcher for Your Operating System
 
-## 🪟 Windows Installation
-
-### PowerShell (recommended)
+#### 🪟 Windows: PowerShell (recommended)
 
 From PowerShell, change to the extracted project folder and run:
 
@@ -55,15 +70,13 @@ From PowerShell, change to the extracted project folder and run:
 .\start_minecraft.ps1
 ```
 
-The script downloads the official Minecraft Launcher and Adoptium Java 25 if they are missing, then starts the launcher with its working data under `data`.
-
-If PowerShell blocks the script, open PowerShell in the project folder and use the process-scoped policy for this run:
+If PowerShell blocks the script, use the process-scoped policy for this run:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start_minecraft.ps1
 ```
 
-### Command Prompt
+#### 🪟 Windows: Command Prompt
 
 Open Command Prompt in the project folder and run:
 
@@ -71,7 +84,7 @@ Open Command Prompt in the project folder and run:
 start_minecraft.bat
 ```
 
-### Python
+#### 🪟 Windows: Python
 
 Install Python 3.8 or later if needed, then run:
 
@@ -86,87 +99,84 @@ If a download fails because `requests` is unavailable, install it for the Python
 python -m pip install requests
 ```
 
-## 🐧 Linux Installation
-
-### Bash script
-
-From the project directory run:
+#### 🐧 Linux: Bash script
 
 ```bash
 chmod +x start_minecraft.sh
 ./start_minecraft.sh
 ```
 
-The script downloads the official Minecraft Launcher and Adoptium Java 25 if needed and stores Minecraft working data in `data`.
-
-### Python script (downloads launcher)
-
-Use Python 3.8 or later. Make the optional download dependency available if it is not already installed:
+#### 🐧 Linux: Python script
 
 ```bash
 python3 -m pip install requests
-```
-
-Then run:
-
-```bash
 python3 start_minecraft.py
 ```
 
 The Python script downloads and extracts the Linux launcher and Java runtime as needed.
 
-## 🍎 macOS Installation
+#### 🍎 macOS: Python script
 
-The Python launcher downloads the official macOS disk image and copies the launcher app into the project folder. No system-wide launcher installation is required.
+The Python launcher downloads the official macOS disk image and copies the launcher app into the project folder.
 
-1. Install Python 3.8 or later and the `requests` package if needed:
-
-   ```bash
-   python3 -m pip install requests
-   ```
-
-2. From the project folder, run:
-
-   ```bash
-   python3 start_minecraft.py
-   ```
-
-The script downloads the launcher and Adoptium Java 25 when needed and starts the app with its working data under `data`.
-
-## 📁 Installation Folders
-
-The scripts create folders as needed:
-
-```text
-MinecraftPortable/
-├── bin/                 # Downloaded Minecraft Launcher
-│   └── runtime/         # Downloaded Adoptium Java runtime
-├── data/                # Minecraft working data
-├── cache/               # Created by the Linux shell launcher
-├── docs/                # Installation guide
-├── tests/               # Launcher tests
-└── start_minecraft.*    # Platform launcher scripts
+```bash
+python3 -m pip install requests
+python3 start_minecraft.py
 ```
 
-Keep the project folder together when moving the portable setup. Back up `data` before reinstalling, updating, or removing the project if you want to preserve local game data.
+Each script downloads the official Minecraft Launcher and Adoptium Java 25 if they are missing, then starts the launcher
+with its working data under `data`.
 
-## 🔄 Updating and Removing
+### Step 3: Sign In
 
-To update the scripts, download or clone the newer repository version. Do not overwrite or delete `data` if you want to keep your local Minecraft data.
+Sign in to the Minecraft Launcher when it opens. The launcher may download game files on its first start.
 
-To remove MinecraftPortable, close the launcher and delete the project folder. This also removes the downloaded launcher, bundled Java runtime, and local data stored inside that folder. It does not uninstall separately installed copies of the Minecraft Launcher.
+---
+
+## ✅ Verification Steps
+
+### Check 1: The Launcher Opens
+
+The Minecraft Launcher opens after the script finishes its downloads.
+
+### Check 2: Java Is in the Project Folder
+
+`bin/runtime/` contains the Adoptium Java runtime, for example on Windows:
+
+```powershell
+Test-Path "bin\runtime\temurin-25\bin\java.exe"
+```
+
+### Check 3: Game Data Is in the Project Folder
+
+After the launcher's first start, `data/` holds the launcher profiles, versions and assets.
+
+---
+
+## 🔄 Updating
+
+1. Close the Minecraft Launcher
+2. Download or clone the newer repository version
+3. **Keep the `data` folder**: it holds your local Minecraft data. Back it up before updating if you want to be safe
+
+Downloaded components are checked and reused on later runs.
+
+---
 
 ## 🐛 Troubleshooting
 
-### A download fails
+### Issue 1: A Download Fails
 
-- Check your internet connection and confirm that the relevant Mojang or Adoptium download site is reachable.
-- Check that the project folder is writable and that there is enough free disk space.
-- Retry the launcher script; downloaded components are checked and reused on later runs.
+**Solutions:**
+1. Check your internet connection and confirm that the relevant Mojang or Adoptium download site is reachable
+2. Check that the project folder is writable and that there is enough free disk space
+3. Retry the launcher script; downloaded components are checked and reused on later runs
 
-### Python reports that `requests` is missing
+---
 
-Install it using the same Python command used to start the script:
+### Issue 2: Python Reports That `requests` Is Missing
+
+**Solution:** Install it using the same Python command used to start the script:
 
 ```bash
 python3 -m pip install requests
@@ -174,54 +184,73 @@ python3 -m pip install requests
 
 On Windows, use `python -m pip install requests`.
 
-### The Linux launcher fails to download or extract
+---
 
-Check that `curl` and `tar` are installed, that the project folder is writable, and that Mojang's download site is reachable. Retry `./start_minecraft.sh` or use `python3 start_minecraft.py`.
+### Issue 3: The Linux Launcher Fails to Download or Extract
 
-### The macOS launcher disk image fails to mount or copy
+**Solution:** Check that `curl` and `tar` are installed, that the project folder is writable, and that Mojang's download
+site is reachable. Retry `./start_minecraft.sh` or use `python3 start_minecraft.py`.
 
-Check the error from `hdiutil` or `ditto`, ensure that the project folder is writable, and retry. If macOS prevents the app from opening, check the system's security settings.
+---
 
-### Minecraft data is not appearing in the project folder
+### Issue 4: The macOS Launcher Disk Image Fails to Mount or Copy
 
-Start Minecraft using one of the project scripts. These scripts pass the project’s `data` directory as the launcher working directory. The Linux Bash script passes `--workDir`; the PowerShell, batch, and Python launchers also pass `--lockDir`.
+**Solution:** Check the error from `hdiutil` or `ditto`, ensure that the project folder is writable, and retry. If macOS
+prevents the app from opening, check the system's security settings.
 
-## 🔐 Security and Portability
+---
 
-- Download the repository from its official GitHub page. The scripts download the launcher from Mojang and Java from [Adoptium](https://adoptium.net/).
-- Keep the project folder on storage you trust and make backups of `data`.
-- The scripts do not require administrator/root privileges for normal use.
-- Portable game data does not mean that Minecraft account authentication or every operating-system setting is stored in this folder.
+### Issue 5: Minecraft Data Is Not Appearing in the Project Folder
 
-## 📝 File Reference
+**Cause:** Minecraft was started without one of the project scripts.
 
-| File | Purpose |
-|------|---------|
-| `start_minecraft.ps1` | Windows PowerShell setup and launcher |
-| `start_minecraft.bat` | Windows Command Prompt setup and launcher |
-| `start_minecraft.py` | Python launcher for Windows, Linux, and macOS |
-| `start_minecraft.sh` | Linux setup and launcher |
-| [README.md](../README.md) | Project overview and component details |
+**Solution:** Start Minecraft using one of the project scripts. These pass the project's `data` directory as the
+launcher working directory. The Linux Bash script passes `--workDir`; the PowerShell, batch, and Python launchers also
+pass `--lockDir`.
 
-## 📄 License
+More problems and answers: [README Troubleshooting](../README.md#-troubleshooting).
 
-MinecraftPortable is licensed under the GNU General Public License v3.0. See [LICENSE](../LICENSE) for details.
+---
 
-## 🤝 Contributing
+## 🗑️ Uninstallation
 
-To report an installation issue or suggest an improvement:
+1. Close the Minecraft Launcher
+2. Back up `data` if you want to keep your local game data
+3. Delete the project folder
 
-1. **Check existing issues:** [https://github.com/hemiipatu/MinecraftPortable/issues](https://github.com/hemiipatu/MinecraftPortable/issues)
-2. **Submit a new issue:** [https://github.com/hemiipatu/MinecraftPortable/issues/new](https://github.com/hemiipatu/MinecraftPortable/issues/new)
-3. **Provide details:**
+This also removes the downloaded launcher, bundled Java runtime, and local data stored inside that folder. It does not
+uninstall separately installed copies of the Minecraft Launcher.
+
+---
+
+## 🔒 Security Notes
+
+- **Official sources:** Download the repository from its official GitHub page. The scripts download the launcher from Mojang and Java from [Adoptium](https://adoptium.net/).
+- **No administrator access:** The scripts do not require administrator/root privileges for normal use.
+- **Local data:** Keep the project folder on storage you trust and make backups of `data`.
+- **Portability limits:** Portable game data does not mean that Minecraft account authentication or every operating-system setting is stored in this folder.
+
+To report a vulnerability privately, see the [Security Policy](../SECURITY.md).
+
+---
+
+## 📚 Support and Related Resources
+
+If you encounter issues not covered here:
+
+1. **Check the main [README.md](../README.md)** for usage and troubleshooting
+2. **Search GitHub issues:** https://github.com/hemiipatu/MinecraftPortable/issues
+3. **Create a new issue** with:
    - Operating system and version
    - Launcher script used
    - Python version, if applicable
    - Full error message and steps to reproduce
 
-## 🔗 Related Resources
-
 - [Minecraft Launcher download](https://www.minecraft.net/download)
 - [Adoptium](https://adoptium.net/)
 - [PowerShell documentation](https://learn.microsoft.com/en-us/powershell/)
 - [Python documentation](https://www.python.org/doc/)
+
+---
+
+**Last Updated:** December 2026
