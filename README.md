@@ -356,6 +356,8 @@ python3 start_minecraft.py
 - **Official sources:** Launcher and Java downloaded from official Mojang and Adoptium repositories
 - **Standalone:** Game doesn't depend on system-wide Java installation, reducing compatibility issues
 
+To report a vulnerability privately, see the [Security Policy](SECURITY.md).
+
 ### Automated Checks
 
 - CI runs launcher tests on Python 3.8 and 3.14, Ruff on Python files, and ShellCheck on the Linux launcher.
@@ -380,6 +382,9 @@ python3 start_minecraft.py
 | `start_minecraft.py` | Cross-platform launcher | Windows, Linux & macOS (Python) |
 | `start_minecraft.sh` | Portable launcher | Linux (Bash) |
 | `docs/INSTALLATION_GUIDE.md` | Installation instructions | All |
+| `CONTRIBUTING.md` | Commit message conventions and checks to run | All |
+| `SECURITY.md` | How to report a vulnerability privately | All |
+| `.editorconfig` | Line endings, indentation and encoding for editors | All |
 | `LICENSE` | GPL v3 License | All |
 | `README.md` | This file | All |
 
@@ -410,4 +415,4 @@ To report issues or suggest improvements:
 
 ---
 
-**Last Updated:** November 2026
+**Last Updated:** December 2026
