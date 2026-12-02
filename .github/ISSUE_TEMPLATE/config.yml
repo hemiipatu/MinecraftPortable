@@ -3,6 +3,9 @@ contact_links:
   - name: 💬 General Questions & Discussions
     url: https://github.com/hemiipatu/MinecraftPortable/discussions
     about: Ask questions, get help, or discuss features without opening a tracking issue.
-  - name: 📚 Installation Guide
+  - name: 📘 Installation Guide
     url: https://github.com/hemiipatu/MinecraftPortable/blob/master/docs/INSTALLATION_GUIDE.md
     about: Find installation, verification, configuration, and troubleshooting instructions.
+  - name: 📚 README & Troubleshooting
+    url: https://github.com/hemiipatu/MinecraftPortable#-troubleshooting
+    about: Find requirements, usage, configuration and troubleshooting instructions.

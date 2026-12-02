@@ -1,0 +1,24 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{yml,yaml,json,jsonc}]
+indent_size = 2
+
+[*.md]
+# Two trailing spaces are a line break in Markdown
+trim_trailing_whitespace = false
+
+[*.{bat,cmd}]
+# cmd.exe misreads some batch files with LF line endings
+end_of_line = crlf
+
+[{Makefile,*.sln}]
+# Make requires tabs; Visual Studio writes .sln files with tabs
+indent_style = tab
