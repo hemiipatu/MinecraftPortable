@@ -363,7 +363,7 @@ To report a vulnerability privately, see the [Security Policy](SECURITY.md).
 - CI runs launcher tests on Python 3.8 and 3.14, Ruff on Python files, and ShellCheck on the Linux launcher.
 - CodeQL scans Python and GitHub Actions workflows on pushes, pull requests, and weekly. It does not analyze the batch, shell, or PowerShell launchers.
 - CodeQL alerts appear in the repository's Security tab. Code scanning must be available and enabled for the repository; disable CodeQL default setup if using this advanced workflow.
-- A weekly health check confirms the Minecraft Launcher downloads and the Adoptium Java API are reachable, and opens an issue when one fails.
+- A weekly health check confirms the Minecraft Launcher downloads and the Adoptium Java API are reachable, and opens an issue when one fails. While that issue is open it checks daily, and closes it once they all answer.
 - Dependabot keeps the GitHub Actions up to date weekly.
 
 ## 📚 File Reference
