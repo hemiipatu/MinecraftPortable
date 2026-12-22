@@ -3,6 +3,8 @@ name: Upstream Service Health Check
 on:
   schedule:
     - cron: '0 0 * * 0'
+    # Daily: only checks again while a health issue is open, and closes it once every service answers
+    - cron: '0 6 * * *'
   workflow_dispatch:
 
 permissions:
@@ -15,12 +17,33 @@ jobs:
       issues: write
       contents: read
 
+    env:
+      TITLE: '⚠️ [Service Health]: Unreachable Upstream Services Detected'
+      DAILY: ${{ github.event.schedule == '0 6 * * *' }}
+
     steps:
+      - name: Find the Open Health Issue
+        id: open_issue
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'broken-source,automated',
+              per_page: 100
+            });
+            const issue = issues.find((item) => !item.pull_request && item.title === process.env.TITLE);
+            core.info(issue ? `#${issue.number} is open.` : 'No health issue is open.');
+            core.setOutput('number', issue ? issue.number : '');
+
       - name: Validate Upstream HTTP Endpoints
         id: health_check
+        if: env.DAILY != 'true' || steps.open_issue.outputs.number != ''
         run: |
           python - <<'PY'
-          import os, urllib.request, urllib.error
+          import os, time, urllib.request, urllib.error
 
           def table_cell(value):
               return str(value).replace('|', '\\|').replace('`', "'").replace('\r', ' ').replace('\n', ' ').strip()
@@ -35,23 +58,44 @@ jobs:
           ]
 
           headers = {'User-Agent': 'Mozilla/5.0 (MinecraftPortableHealthCheck/1.0)'}
-          failed = []
+          ATTEMPTS = 3
+          WAIT = 20  # seconds between attempts
 
-          print('Starting upstream service HTTP health checks...\n')
-
-          for name, url, content in SERVICES:
+          def check(url, content):
+              """None when the service answers as it should, otherwise (error, whether it was only rate limiting)."""
               try:
                   req = urllib.request.Request(url, headers=headers)
                   with urllib.request.urlopen(req, timeout=15) as response:
                       body = response.read(1_000_000).decode('utf-8', 'replace') if content is not None else ''
                       if content is not None and content not in body:
-                          failed.append((name, url, f'Response did not contain {content}'))
+                          return f'Response did not contain {content}', False
               except urllib.error.HTTPError as e:
                   # A CDN root answering 4xx is still up; only server errors count as failures.
                   if e.code >= 500 or content is not None:
-                      failed.append((name, url, f'HTTP Status {e.code}'))
+                      return f'HTTP Status {e.code}', e.code == 429
               except Exception as e:
-                  failed.append((name, url, str(e)))
+                  return str(e), False
+              return None
+
+          print('Starting upstream service HTTP health checks...\n')
+
+          # A single bad answer is often gone a moment later, so only services failing every attempt count
+          problems = {}
+          remaining = SERVICES
+          for attempt in range(ATTEMPTS):
+              if attempt:
+                  time.sleep(WAIT)
+              problems = {service: result for service in remaining if (result := check(service[1], service[2]))}
+              remaining = list(problems)
+              if not remaining:
+                  break
+
+          # 429 means the service is up but refusing GitHub's shared runners: no reason to open an issue, nor proof
+          # that an open one is resolved
+          failed = [(name, url, err) for (name, url, _), (err, limited) in problems.items() if not limited]
+          limited = [name for (name, _, _), (_, limited) in problems.items() if limited]
+          for name in limited:
+              print(f'::warning::{name}: rate limited (HTTP 429), so it could not be checked')
 
           print(f'Done. Checked {len(SERVICES)} upstream services.')
 
@@ -71,13 +115,18 @@ jobs:
                   env_out.write('FAILED=true\n')
                   env_out.write(f'FAIL_COUNT={len(failed)}\n')
               else:
-                  print('All upstream services are healthy and reachable!')
+                  if not limited:
+                      print('All upstream services are healthy and reachable!')
                   env_out.write('FAILED=false\n')
+                  env_out.write(f'HEALTHY={"false" if limited else "true"}\n')
           PY
 
       - name: Create Issue on Health Check Failure
-        if: steps.health_check.outputs.FAILED == 'true'
+        # The daily run only looks for a recovery; the weekly one reports what still fails
+        if: steps.health_check.outputs.FAILED == 'true' && env.DAILY != 'true'
         uses: actions/github-script@v9
+        env:
+          ISSUE_NUMBER: ${{ steps.open_issue.outputs.number }}
         with:
           script: |
             const fs = require('fs');
@@ -99,27 +148,32 @@ jobs:
               }
             }
 
-            const existingIssues = await github.rest.issues.listForRepo({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              state: 'open',
-              labels: 'broken-source,automated'
-            });
-
-            if (existingIssues.data.length > 0) {
-              const issueNumber = existingIssues.data[0].number;
+            if (process.env.ISSUE_NUMBER) {
               await github.rest.issues.createComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
-                issue_number: issueNumber,
-                body: `**Update:** Weekly health check still detecting issues:\n\n` + reportBody
+                issue_number: Number(process.env.ISSUE_NUMBER),
+                body: `**Update:** The health check still detects issues:\n\n` + reportBody
               });
             } else {
               await github.rest.issues.create({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
-                title: '⚠️ [Service Health]: Unreachable Upstream Services Detected',
+                title: process.env.TITLE,
                 body: reportBody,
                 labels: ['broken-source', 'automated']
               });
             }
+
+      - name: Close the Issue Once Everything Answers
+        if: steps.health_check.outputs.HEALTHY == 'true' && steps.open_issue.outputs.number != ''
+        uses: actions/github-script@v9
+        env:
+          ISSUE_NUMBER: ${{ steps.open_issue.outputs.number }}
+        with:
+          script: |
+            const issue = { owner: context.repo.owner, repo: context.repo.repo, issue_number: Number(process.env.ISSUE_NUMBER) };
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            await github.rest.issues.createComment({ ...issue, body: `**Resolved:** every service answers again ([health check](${run})).` });
+            await github.rest.issues.update({ ...issue, state: 'closed', state_reason: 'completed' });
+            core.info(`Closed #${issue.issue_number}.`);
