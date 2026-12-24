@@ -23,14 +23,14 @@ LAUNCHER_PATH="${LAUNCHER_DIR}/minecraft-launcher"
 LAUNCHER_URL="https://launcher.mojang.com/download/Minecraft.tar.gz"
 
 # Adoptium returns the latest patch for the configured LTS feature release.
-JAVA_URL_BASE="https://api.adoptium.net/v3/binary/latest/${JAVA_LTS_VERSION}/ga/linux/x64/jdk/hotspot/normal/eclipse?project=jdk"
+JAVA_URL="https://api.adoptium.net/v3/binary/latest/${JAVA_LTS_VERSION}/ga/linux/x64/jdk/hotspot/normal/eclipse?project=jdk"
 JAVA_HOME_BIN="${JAVA_HOME}/bin/java"
 
 # Helpers
 
 create_dirs() {
     echo "Ensuring necessary directories exist..."
-    mkdir -p "${ROOT_DIR}/bin/runtime" "${ROOT_DIR}/cache" "${DATA_DIR}"
+    mkdir -p "${ROOT_DIR}/bin/runtime" "${DATA_DIR}"
 }
 
 download_and_extract_java() {
@@ -38,7 +38,7 @@ download_and_extract_java() {
 
     rm -rf "${JAVA_EXTRACT_PATH}"
     mkdir -p "${JAVA_EXTRACT_PATH}"
-    if ! curl -fsSL "${JAVA_URL_BASE}" | tar -xz -C "${JAVA_EXTRACT_PATH}" --strip-components=1; then
+    if ! curl -fsSL "${JAVA_URL}" | tar -xz -C "${JAVA_EXTRACT_PATH}" --strip-components=1; then
         rm -rf "${JAVA_EXTRACT_PATH}"
         echo "ERROR: Failed to download and extract Java. Check network connection and URL."
         exit 1
@@ -85,10 +85,10 @@ check_and_start() {
     
     echo "Starting Minecraft Launcher in portable mode (WorkDir: ${DATA_DIR})..."
     
-    export JAVA_HOME="${JAVA_HOME}"
+    export JAVA_HOME
     export PATH="${JAVA_HOME}/bin:${PATH}"
     
-    "${LAUNCHER_PATH}" "--workDir" "${DATA_DIR}" &
+    "${LAUNCHER_PATH}" --workDir "${DATA_DIR}" &
     
     echo "Script finished. Check your desktop for the Minecraft Launcher window."
 }

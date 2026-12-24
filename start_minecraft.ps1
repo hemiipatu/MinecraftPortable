@@ -39,7 +39,7 @@ function New-Directory {
     }
 }
 
-function Download-And-Verify {
+function Save-Download {
     param(
         [Parameter(Mandatory=$true)][string]$Uri,
         [Parameter(Mandatory=$true)][string]$OutputFile,
@@ -79,7 +79,7 @@ New-Directory -Path $datadir
 # Download and install launcher.
 Write-Host "`nChecking for Minecraft Launcher..." -ForegroundColor Cyan
 if (-not (Test-Path $launcherpath)) {
-    if (-not (Download-And-Verify -Uri $LauncherUrl -OutputFile $launcherpath -Description "Minecraft Launcher")) {
+    if (-not (Save-Download -Uri $LauncherUrl -OutputFile $launcherpath -Description "Minecraft Launcher")) {
         Write-Host "Setup failed. Exiting." -ForegroundColor Red
         exit 1
     }
@@ -93,7 +93,7 @@ Write-Host "`nChecking for Java runtime..." -ForegroundColor Cyan
 if (-not (Test-Path $javaExePath -PathType Leaf)) {
     Write-Host "Java runtime not found. Downloading and unzipping..." -ForegroundColor Yellow
 
-    if (-not (Download-And-Verify -Uri $JavaApiUrl -OutputFile $javaZipPath -Description "Java Runtime")) {
+    if (-not (Save-Download -Uri $JavaApiUrl -OutputFile $javaZipPath -Description "Java Runtime")) {
         Write-Host "Setup failed. Exiting." -ForegroundColor Red
         exit 1
     }

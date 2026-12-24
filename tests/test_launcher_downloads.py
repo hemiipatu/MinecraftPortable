@@ -185,7 +185,6 @@ class PythonLauncherTests(unittest.TestCase):
             return True
 
         with mock.patch.object(launcher, "SYSTEM", "Darwin"), \
-             mock.patch.object(launcher, "LAUNCHER_FILENAME", "MinecraftLauncher.app", create=True), \
              mock.patch.object(launcher, "LAUNCHER_PATH", destination), \
              mock.patch.object(launcher, "LAUNCHER_DOWNLOAD_FILE", self.bin / "download.dmg"), \
              mock.patch.object(launcher, "download_file", side_effect=download), \
@@ -241,7 +240,6 @@ class PythonLauncherTests(unittest.TestCase):
             return True
 
         with mock.patch.object(launcher, "SYSTEM", "Darwin"), \
-             mock.patch.object(launcher, "LAUNCHER_FILENAME", "MinecraftLauncher.app", create=True), \
              mock.patch.object(launcher, "LAUNCHER_PATH", destination), \
              mock.patch.object(launcher, "LAUNCHER_DOWNLOAD_FILE", self.bin / "download.dmg"), \
              mock.patch.object(launcher, "download_file", side_effect=download), \

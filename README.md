@@ -32,8 +32,9 @@
 
 ### Linux
 - **Linux distribution** with `bash` and standard utilities
-- **Python 3.8+** and `requests` when using the Python launcher
-- **~1-2 GB free disk space** for game data
+- **`curl` and `tar`** for the shell launcher, or **Python 3.8+** and `requests` for the Python launcher
+- **Internet connection** for initial setup
+- **~1-2 GB free disk space** (launcher + Java runtime)
 
 ### macOS
 - **Python 3.8+** and `requests` for automatic downloads
@@ -145,7 +146,7 @@ Run the launcher for your operating system from the repository root:
 | Windows, Linux, or macOS (Python) | `python start_minecraft.py` |
 | Linux (Bash) | `./start_minecraft.sh` |
 
-The launcher creates the `bin/`, `bin/runtime/`, `cache/`, and `data/` directories when needed and uses `data/` for portable Minecraft working data.
+The launcher creates the `bin/`, `bin/runtime/`, and `data/` directories when needed and uses `data/` for portable Minecraft working data.
 
 ## 🏗️ Architecture Diagram
 
@@ -188,7 +189,6 @@ MinecraftPortable/
 │   ├── libraries/
 │   ├── assets/
 │   └── ...
-├── cache/                              (Launcher cache)
 ├── docs/
 │   └── INSTALLATION_GUIDE.md           (Installation instructions)
 ├── tests/                              (Launcher tests)
@@ -232,7 +232,7 @@ MinecraftPortable/
 
 ## ⚙️ Configuration
 
-### Customizing Java Version
+### Customising the Java Version
 
 Edit the launcher script and modify the Java version variable:
 
@@ -243,10 +243,12 @@ $JavaVersion = "25"  # Change to 21, 17, 11, etc.
 
 **Python (`start_minecraft.py`):**
 ```python
-JAVA_VERSION = "25"  # Change as needed
+JAVA_LTS_VERSION = "25"  # Change as needed
 ```
 
-### Customizing Launcher URL
+`start_minecraft.sh` calls it `JAVA_LTS_VERSION` and `start_minecraft.bat` calls it `java_lts`.
+
+### Customising the Launcher URL
 
 If you want to use a different launcher source:
 
@@ -255,9 +257,9 @@ If you want to use a different launcher source:
 $LauncherUrl = "https://your-custom-url/MinecraftLauncher.exe"
 ```
 
-**Python:**
+**Python** (in the block for your operating system):
 ```python
-LAUNCHER_URL = "https://your-custom-url/MinecraftLauncher.exe"
+    LAUNCHER_URL = "https://your-custom-url/MinecraftLauncher.exe"
 ```
 
 ### Using a Custom Java Installation
@@ -289,21 +291,16 @@ Instead of auto-downloading Java, point to an existing installation:
    Get-Volume | Select-Object DriveLetter, Size, SizeRemaining
    ```
 
-4. **Run with administrator privileges** if on Windows
-
 ### Java extraction fails
 
 **Problem:** Script stops after downloading Java archive
 
 **Solutions:**
-1. **Verify 7-Zip or built-in extraction:**
-   - Ensure extraction tool has permissions
-   - Check free disk space during extraction
+1. **Check** that the project folder is writable and has enough free disk space.
 
-2. **Manually extract Java:**
-   ```powershell
-   Expand-Archive -Path bin\runtime\temurin-25.zip -DestinationPath bin\runtime\
-   ```
+2. **Run the script again.** It removes the unfinished files and downloads Java again.
+
+3. **Extract Java by hand:** download the JDK 25 archive from [Adoptium](https://adoptium.net/), extract it into `bin/runtime/`, and rename the extracted folder to `temurin-25`.
 
 ### Game won't launch
 
@@ -317,16 +314,15 @@ Instead of auto-downloading Java, point to an existing installation:
 
 2. **Check `data` directory permissions:**
    - Ensure read/write access to `data` folder
-   - Run script as administrator if needed
 
 3. **Review Minecraft Launcher logs:**
-   - Check `data/.minecraft/launcher_log.txt`
+   - Look for `launcher_log.txt` in the `data` folder
 
 4. **Clear launcher cache:**
    ```powershell
    Remove-Item -Recurse -Force data\launcher_packages
-   Remove-Item -Recurse -Force data\launcher_profiles.json
    ```
+   If that is not enough, move `data\launcher_profiles.json` elsewhere too. It holds your installations (versions and settings), so keep the copy.
 
 ### Permission denied on Linux
 
@@ -335,17 +331,16 @@ Instead of auto-downloading Java, point to an existing installation:
 **Solution:**
 ```bash
 chmod +x start_minecraft.sh
-chmod +x start_minecraft.py
 ./start_minecraft.sh
 ```
 
-### Python script not found modules
+### Python reports a missing module
 
 **Problem:** ImportError when running Python launcher
 
 **Solution:**
 ```bash
-python3 -m pip install requests  # If custom downloader is used
+python3 -m pip install requests
 python3 start_minecraft.py
 ```
 
@@ -361,7 +356,7 @@ To report a vulnerability privately, see the [Security Policy](SECURITY.md).
 ### Automated Checks
 
 - CI runs launcher tests on Python 3.8 and 3.14, Ruff on Python files, and ShellCheck on the Linux launcher.
-- CodeQL scans Python and GitHub Actions workflows on pushes, pull requests, and weekly. It does not analyze the batch, shell, or PowerShell launchers.
+- CodeQL scans Python and GitHub Actions workflows on pushes, pull requests, and weekly. It does not analyse the batch, shell, or PowerShell launchers.
 - CodeQL alerts appear in the repository's Security tab. Code scanning must be available and enabled for the repository; disable CodeQL default setup if using this advanced workflow.
 - A weekly health check confirms the Minecraft Launcher downloads and the Adoptium Java API are reachable, and opens an issue when one fails. While that issue is open it checks daily, and closes it once they all answer.
 - Dependabot keeps the GitHub Actions up to date weekly.
@@ -402,14 +397,14 @@ To report issues or suggest improvements:
    - Operating system and version
    - Launcher script used (`start_minecraft.ps1`, `start_minecraft.bat`, `start_minecraft.py`, or `start_minecraft.sh`)
    - Java version and installation details (if custom)
-   - Full error message or description of unexpected behavior
+   - Full error message or description of unexpected behaviour
    - Steps to reproduce the issue
 
 ## 🔗 Related Resources
 
 - [Minecraft Official Launcher](https://www.minecraft.net/download)
 - [Adoptium JDK Project](https://adoptium.net/)
-- [Minecraft Wiki](https://minecraft.fandom.com/)
+- [Minecraft Wiki](https://minecraft.wiki/)
 - [PowerShell Documentation](https://learn.microsoft.com/en-us/powershell/)
 - [Python Documentation](https://www.python.org/doc/)
 

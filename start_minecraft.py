@@ -1,5 +1,5 @@
 """
-Synopsis: 
+Synopsis:
     Set up and launch Minecraft portably on Windows, Linux, and macOS.
 Description:
     Download the Minecraft Launcher and Adoptium JDK when missing, and store
@@ -29,11 +29,6 @@ except ImportError:
 # Configuration
 JAVA_LTS_VERSION = "25"
 
-# Launcher configuration
-LAUNCHER_URL_WIN = "https://launcher.mojang.com/download/Minecraft.exe"
-LAUNCHER_URL_LINUX_TAR = "https://launcher.mojang.com/download/Minecraft.tar.gz"
-LAUNCHER_URL_MAC = "https://launcher.mojang.com/download/Minecraft.dmg"
-
 # Paths
 LOCATION_ROOT = Path(sys.argv[0]).resolve().parent
 
@@ -44,48 +39,35 @@ DATA_DIR = LOCATION_ROOT / "data"
 # Platform settings
 SYSTEM = platform.system()
 
-# Launcher paths
 if SYSTEM == "Windows":
-    LAUNCHER_URL = LAUNCHER_URL_WIN
-    LAUNCHER_FILENAME = "MinecraftLauncher.exe"
-    LAUNCHER_PATH = BIN_DIR / LAUNCHER_FILENAME
+    LAUNCHER_URL = "https://launcher.mojang.com/download/Minecraft.exe"
+    LAUNCHER_PATH = BIN_DIR / "MinecraftLauncher.exe"
     LAUNCHER_DOWNLOAD_FILE = LAUNCHER_PATH
-    
-elif SYSTEM == "Darwin": # macOS
-    LAUNCHER_URL = LAUNCHER_URL_MAC
-    LAUNCHER_FILENAME = "MinecraftLauncher.app"
-    LAUNCHER_PATH = BIN_DIR / LAUNCHER_FILENAME
+    JAVA_API_OS, JAVA_ARCHIVE_EXT, JAVA_EXE_NAME = "windows", "zip", "java.exe"
+elif SYSTEM == "Darwin":  # macOS
+    LAUNCHER_URL = "https://launcher.mojang.com/download/Minecraft.dmg"
+    LAUNCHER_PATH = BIN_DIR / "MinecraftLauncher.app"
     LAUNCHER_DOWNLOAD_FILE = BIN_DIR / "MinecraftLauncher.dmg"
-    
-else: # Linux
-    LAUNCHER_URL = LAUNCHER_URL_LINUX_TAR
+    JAVA_API_OS, JAVA_ARCHIVE_EXT, JAVA_EXE_NAME = "mac", "tar.gz", "java"
+else:  # Linux
+    LAUNCHER_URL = "https://launcher.mojang.com/download/Minecraft.tar.gz"
+    LAUNCHER_PATH = BIN_DIR / "minecraft-launcher"
+    if not LAUNCHER_PATH.is_file():  # a launcher placed directly in bin is used as it is
+        LAUNCHER_PATH = LAUNCHER_PATH / "minecraft-launcher"
     LAUNCHER_DOWNLOAD_FILE = BIN_DIR / "MinecraftLauncher.tar.gz"
-    linux_launcher = BIN_DIR / "minecraft-launcher"
-    LAUNCHER_PATH = linux_launcher if linux_launcher.is_file() else linux_launcher / "minecraft-launcher"
-    
-# Java runtime paths
-if SYSTEM == "Windows":
-    JAVA_ARCHIVE_EXT = "zip"
-    JAVA_API_OS = "windows"
-    JAVA_EXE_SUFFIX = "java.exe"
-elif SYSTEM == "Darwin":
-    JAVA_ARCHIVE_EXT = "tar.gz"
-    JAVA_API_OS = "mac"
-    JAVA_EXE_SUFFIX = "java"
-else: # Linux
-    JAVA_ARCHIVE_EXT = "tar.gz"
-    JAVA_API_OS = "linux"
-    JAVA_EXE_SUFFIX = "java"
+    JAVA_API_OS, JAVA_ARCHIVE_EXT, JAVA_EXE_NAME = "linux", "tar.gz", "java"
 
+# Java runtime paths; a macOS JDK keeps its files in Contents/Home
+JAVA_EXE_SUBPATH = Path("Contents/Home/bin" if SYSTEM == "Darwin" else "bin") / JAVA_EXE_NAME
 JAVA_URL = f"https://api.adoptium.net/v3/binary/latest/{JAVA_LTS_VERSION}/ga/{JAVA_API_OS}/x64/jdk/hotspot/normal/eclipse?project=jdk"
 JAVA_ARCHIVE_PATH = RUNTIME_PATH / f"temurin-{JAVA_LTS_VERSION}.{JAVA_ARCHIVE_EXT}"
 JAVA_DIR = RUNTIME_PATH / f"temurin-{JAVA_LTS_VERSION}"
-JAVA_HOME = JAVA_DIR / "Contents" / "Home" if SYSTEM == "Darwin" else JAVA_DIR
-JAVA_EXE_PATH = JAVA_HOME / "bin" / JAVA_EXE_SUFFIX
+JAVA_EXE_PATH = JAVA_DIR / JAVA_EXE_SUBPATH
+JAVA_HOME = JAVA_EXE_PATH.parent.parent
 
 # Helpers
 def download_file(url: str, destination: Path, headers=None) -> bool:
-    """Optimized download using requests, streaming to handle large files efficiently."""
+    """Streams a download to a temporary file, then moves it into place."""
     if requests is None:
         print("ERROR: Downloading requires the 'requests' package. Install it with: pip install requests")
         return False
@@ -112,17 +94,20 @@ def download_file(url: str, destination: Path, headers=None) -> bool:
         temporary_path.unlink(missing_ok=True)
 
 
+def is_within(root: Path, name: str) -> bool:
+    """Whether an archive member stays inside the folder it is extracted to."""
+    try:
+        return os.path.commonpath((str(root), str((root / name).resolve()))) == str(root)
+    except ValueError:  # another drive
+        return False
+
+
 def safe_extract_zip(archive_path: Path, destination: Path) -> None:
     root = destination.resolve()
     with zipfile.ZipFile(archive_path, 'r') as archive:
-        for member in archive.infolist():
-            target = (root / member.filename).resolve()
-            try:
-                within_root = os.path.commonpath((str(root), str(target))) == str(root)
-            except ValueError:
-                within_root = False
-            if not within_root:
-                raise RuntimeError(f"Unsafe ZIP member path: {member.filename}")
+        for name in archive.namelist():
+            if not is_within(root, name):
+                raise RuntimeError(f"Unsafe ZIP member path: {name}")
         archive.extractall(destination)
 
 
@@ -134,12 +119,7 @@ def safe_extract_tar(archive_path: Path, destination: Path) -> None:
 
         root = destination.resolve()
         for member in archive.getmembers():
-            target = (root / member.name).resolve()
-            try:
-                within_root = os.path.commonpath((str(root), str(target))) == str(root)
-            except ValueError:
-                within_root = False
-            if not within_root or member.issym() or member.islnk():
+            if not is_within(root, member.name) or member.issym() or member.islnk():
                 raise RuntimeError(f"Unsafe TAR member: {member.name}")
         archive.extractall(destination)
 
@@ -157,7 +137,7 @@ def install_macos_launcher(archive_path: Path) -> None:
         if len(apps) != 1 or not (apps[0] / "Contents" / "MacOS").is_dir():
             raise RuntimeError("The disk image does not contain exactly one valid launcher app.")
         with tempfile.TemporaryDirectory(prefix=".launcher-", dir=BIN_DIR) as temporary_dir:
-            staged_app = Path(temporary_dir) / LAUNCHER_FILENAME
+            staged_app = Path(temporary_dir) / LAUNCHER_PATH.name
             subprocess.run(["ditto", str(apps[0]), str(staged_app)], check=True)
             subprocess.run(["hdiutil", "detach", str(mount_path)], check=True)
             mounted = False
@@ -168,50 +148,48 @@ def install_macos_launcher(archive_path: Path) -> None:
         mount_path.rmdir()
 
 
+def install_linux_launcher(archive_path: Path) -> None:
+    with tempfile.TemporaryDirectory(prefix=".launcher-", dir=BIN_DIR) as temporary_dir:
+        extract_path = Path(temporary_dir)
+        safe_extract_tar(archive_path, extract_path)
+        executable = extract_path / "minecraft-launcher" / "minecraft-launcher"
+        if not executable.is_file():
+            raise RuntimeError("The launcher executable was not found in the archive.")
+        executable.chmod(0o755)
+        LAUNCHER_PATH.parent.mkdir(parents=True, exist_ok=True)
+        executable.replace(LAUNCHER_PATH)
+
+
 # Download and install launcher
 def check_and_install_launcher():
     """Checks for, downloads, and prepares the Minecraft Launcher."""
     print("\n## 🚀 Checking for Minecraft Launcher...")
-    
-    BIN_DIR.mkdir(parents=True, exist_ok=True)
-    RUNTIME_PATH.mkdir(parents=True, exist_ok=True)
+
+    RUNTIME_PATH.mkdir(parents=True, exist_ok=True)  # inside BIN_DIR
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    
+
     if LAUNCHER_PATH.exists():
         print("Minecraft Launcher found. Skipping download.")
         return
 
     print("Launcher not found. Attempting to install...")
+    if not download_file(LAUNCHER_URL, LAUNCHER_DOWNLOAD_FILE):
+        sys.exit(1)
 
-    if SYSTEM == "Windows":
-        if not download_file(LAUNCHER_URL, LAUNCHER_DOWNLOAD_FILE):
-            sys.exit(1)
-            
-    elif SYSTEM in ("Darwin", "Linux"):
-        if not download_file(LAUNCHER_URL, LAUNCHER_DOWNLOAD_FILE):
-            sys.exit(1)
-
+    if SYSTEM != "Windows":  # there, the download is the launcher itself
         try:
             if SYSTEM == "Darwin":
                 print("Copying macOS launcher from disk image...")
                 install_macos_launcher(LAUNCHER_DOWNLOAD_FILE)
             else:
                 print("Extracting Linux launcher...")
-                with tempfile.TemporaryDirectory(prefix=".launcher-", dir=BIN_DIR) as temporary_dir:
-                    extract_path = Path(temporary_dir)
-                    safe_extract_tar(LAUNCHER_DOWNLOAD_FILE, extract_path)
-                    executable = extract_path / "minecraft-launcher" / "minecraft-launcher"
-                    if not executable.is_file():
-                        raise RuntimeError("The launcher executable was not found in the archive.")
-                    executable.chmod(0o755)
-                    LAUNCHER_PATH.parent.mkdir(parents=True, exist_ok=True)
-                    executable.replace(LAUNCHER_PATH)
+                install_linux_launcher(LAUNCHER_DOWNLOAD_FILE)
         except (OSError, RuntimeError, tarfile.TarError, subprocess.SubprocessError) as e:
             print(f"ERROR: Failed to install Minecraft Launcher: {e}")
             sys.exit(1)
         finally:
             LAUNCHER_DOWNLOAD_FILE.unlink(missing_ok=True)
-            
+
     if not LAUNCHER_PATH.exists():
         print("ERROR: Failed to verify Minecraft Launcher installation. Exiting.")
         sys.exit(1)
@@ -223,12 +201,12 @@ def check_and_install_java():
     if JAVA_EXE_PATH.exists():
         print("Java runtime found. Skipping download.")
         return
-        
+
     print("Java runtime not found. Downloading and extracting...")
 
     if not download_file(JAVA_URL, JAVA_ARCHIVE_PATH):
         sys.exit(1)
-            
+
     print(f"Extracting Adoptium LTS {JAVA_LTS_VERSION} JDK...")
     extract_path = RUNTIME_PATH / f"temurin-{JAVA_LTS_VERSION}-extract"
     try:
@@ -245,16 +223,13 @@ def check_and_install_java():
         if extracted_root is None:
             raise RuntimeError("The JDK archive did not contain a top-level directory.")
 
-        extracted_java = extracted_root / "Contents" / "Home" / "bin" / JAVA_EXE_SUFFIX if SYSTEM == "Darwin" else extracted_root / "bin" / JAVA_EXE_SUFFIX
+        extracted_java = extracted_root / JAVA_EXE_SUBPATH
         if not extracted_java.is_file():
             raise RuntimeError(f"Java executable not found in extracted archive: {extracted_java}")
 
         if JAVA_DIR.exists():
             shutil.rmtree(JAVA_DIR)
         extracted_root.replace(JAVA_DIR)
-        
-        JAVA_ARCHIVE_PATH.unlink()
-        
     except (OSError, RuntimeError, tarfile.TarError, zipfile.BadZipFile, EOFError, zlib.error) as e:
         print(f"ERROR: Failed to extract Java Runtime. Error: {e}")
         sys.exit(1)
@@ -262,33 +237,26 @@ def check_and_install_java():
         JAVA_ARCHIVE_PATH.unlink(missing_ok=True)
         if extract_path.exists():
             shutil.rmtree(extract_path)
-        
+
     if not JAVA_EXE_PATH.exists():
         print("ERROR: Failed to verify extracted Java Runtime. Exiting.")
         sys.exit(1)
-    
+
 # Launch Minecraft
 def start_minecraft():
     """Starts the Minecraft Launcher with the portable data directory."""
     print("\n## ▶️ Starting Minecraft Launcher...")
-    
-    launcher_args = [
-        "open", "-a", str(LAUNCHER_PATH), "--args",
-        "--workDir", str(DATA_DIR),
-        "--lockDir", str(DATA_DIR / ".minecraft")
-    ] if SYSTEM == "Darwin" else [
-        str(LAUNCHER_PATH),
-        "--workDir", str(DATA_DIR),
-        "--lockDir", str(DATA_DIR / ".minecraft")
-    ]
-    
+
+    launcher_args = ["open", "-a", str(LAUNCHER_PATH), "--args"] if SYSTEM == "Darwin" else [str(LAUNCHER_PATH)]
+    launcher_args += ["--workDir", str(DATA_DIR), "--lockDir", str(DATA_DIR / ".minecraft")]
+
     try:
         env = os.environ.copy()
         env['JAVA_HOME'] = str(JAVA_HOME)
         env['PATH'] = str(JAVA_EXE_PATH.parent) + os.pathsep + env.get('PATH', '')
 
         subprocess.Popen(launcher_args, env=env)
-        
+
     except FileNotFoundError:
         print(f"ERROR: Launcher executable not found at {LAUNCHER_PATH}. Exiting.")
         sys.exit(1)
