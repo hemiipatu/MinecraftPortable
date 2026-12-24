@@ -50,13 +50,13 @@ body:
   - type: textarea
     id: expected
     attributes:
-      label: 💡 Expected behavior or proposed solution
+      label: 💡 Expected behaviour or proposed solution
       description: Describe what you expected to happen or how you suggest improving the project.
 
   - type: textarea
     id: actual
     attributes:
-      label: 🔍 Actual behavior
+      label: 🔍 Actual behaviour
       description: For a problem, describe what happened instead.
 
   - type: textarea
