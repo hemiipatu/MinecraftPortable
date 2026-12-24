@@ -1,5 +1,6 @@
 name: 📝 Issue or suggestion
 description: Report a problem or suggest an improvement.
+assignees: ["hemiipatu"]
 body:
   - type: markdown
     attributes:
