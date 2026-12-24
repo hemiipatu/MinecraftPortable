@@ -2,9 +2,12 @@ name: CodeQL Security Analysis
 
 on:
   push:
+    branches: [ "master" ]
   pull_request:
+    branches: [ "master" ]
   schedule:
-    - cron: "21 4 * * 1"
+    # Run every Monday at 06:00 UTC
+    - cron: '0 6 * * 1'
   workflow_dispatch:
 
 permissions:
@@ -12,20 +15,32 @@ permissions:
 
 jobs:
   analyze:
-    name: Analyze Python and GitHub Actions
-    runs-on: ubuntu-24.04
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       actions: read
       contents: read
       security-events: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [ 'python', 'actions' ]
+
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout Repository
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
+
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
         with:
-          languages: python, actions
-      - name: Analyze
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
