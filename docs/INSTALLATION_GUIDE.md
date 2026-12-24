@@ -36,7 +36,6 @@ MinecraftPortable/
 ├── bin/                 # Downloaded Minecraft Launcher
 │   └── runtime/         # Downloaded Adoptium Java runtime
 ├── data/                # Minecraft working data
-├── cache/               # Created by the Linux shell launcher
 ├── docs/                # Installation guide
 ├── tests/               # Launcher tests
 └── start_minecraft.*    # Platform launcher scripts
