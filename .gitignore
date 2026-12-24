@@ -1,3 +1,52 @@
+# The portable folder made by the setup
 /bin/
 /data/
 /cache/
+
+# OS and editor leftovers
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+._*
+.directory
+.Trash-*
+*~
+~$*
+*.tmp
+*.swp
+
+# Editors
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+
+# Release files written by the release workflow
+dist/
+build_summary.md
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Packaging
+build/
+*.egg-info/
+.eggs/
+
+# Test, lint and type-check caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
