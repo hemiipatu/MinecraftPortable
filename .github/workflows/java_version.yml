@@ -1,0 +1,109 @@
+name: Java Version Check
+
+# Opens a pull request when the latest Minecraft release needs a newer Java than the launchers download
+on:
+  schedule:
+    - cron: '0 7 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: java-version
+
+jobs:
+  update-java:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write # to start CI, which a pull request opened by a workflow does not do itself
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Compare with the Latest Minecraft Release
+        id: java
+        run: python3 tools/update_java_version.py
+
+      - name: Run Launcher Tests
+        if: steps.java.outputs.new != ''
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Open a Pull Request
+        if: steps.java.outputs.new != ''
+        uses: actions/github-script@v9
+        env:
+          OLD: ${{ steps.java.outputs.old }}
+          NEW: ${{ steps.java.outputs.new }}
+          MINECRAFT: ${{ steps.java.outputs.minecraft }}
+          FILES: ${{ steps.java.outputs.files }}
+        with:
+          script: |
+            const fs = require('fs');
+            const { execFileSync } = require('child_process');
+            const { OLD, NEW, MINECRAFT } = process.env;
+            const files = JSON.parse(process.env.FILES);
+            const repo = { owner: context.repo.owner, repo: context.repo.repo };
+            const base = context.payload.repository.default_branch;
+            const branch = `feat/java-${NEW}`;
+            const title = `feat: update Java to version ${NEW}`;
+
+            // One pull request per Java version: closing it without merging declines that version
+            const { data: pulls } = await github.rest.pulls.list({ ...repo, state: 'all', head: `${repo.owner}:${branch}` });
+            if (pulls.length) {
+              core.info(`#${pulls[0].number} already covers Java ${NEW}.`);
+              return;
+            }
+
+            // Without a pull request, the branch can only be left over from a run that failed
+            const sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+            try {
+              await github.rest.git.createRef({ ...repo, ref: `refs/heads/${branch}`, sha });
+            } catch (error) {
+              if (error.status !== 422) throw error;
+              await github.rest.git.updateRef({ ...repo, ref: `heads/${branch}`, sha, force: true });
+            }
+
+            // Committing through the API lets GitHub sign the commit
+            await github.graphql(
+              `mutation ($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }`,
+              {
+                input: {
+                  branch: { repositoryNameWithOwner: `${repo.owner}/${repo.repo}`, branchName: branch },
+                  expectedHeadOid: sha,
+                  message: { headline: title },
+                  fileChanges: {
+                    additions: files.map((path) => ({ path, contents: fs.readFileSync(path).toString('base64') }))
+                  }
+                }
+              }
+            );
+
+            const { data: pull } = await github.rest.pulls.create({
+              ...repo, base, head: branch, title,
+              body: [
+                '## Summary', '',
+                `Minecraft ${MINECRAFT} needs Java ${NEW}. This moves the launchers and docs from Java ${OLD} to Java ${NEW}.`, '',
+                '## Changes', '',
+                '| File | Change |', '| --- | --- |',
+                ...files.map((path) => `| \`${path}\` | Java ${OLD} → ${NEW} |`), '',
+                '## Why', '',
+                'The bundled Java should match what the latest Minecraft release needs.', '',
+                '## Impact', '',
+                `The next start downloads Java ${NEW} into \`bin/runtime/temurin-${NEW}\`. The old \`temurin-${OLD}\` folder is left in place and can be deleted.`, '',
+                '## Testing', '',
+                '- [x] Launcher tests pass',
+                `- [x] Adoptium offers Java ${NEW} for Windows, Linux and macOS (x64)`,
+                '- [ ] Minecraft starts with the new version',
+                `- [ ] Java ${NEW} is an LTS release, or the "LTS" wording in the docs is corrected`
+              ].join('\n')
+            });
+            await github.rest.issues.addLabels({ ...repo, issue_number: pull.number, labels: ['enhancement'] });
+            await github.rest.actions.createWorkflowDispatch({ ...repo, workflow_id: 'ci.yml', ref: branch });
+            core.info(`Opened #${pull.number}.`);

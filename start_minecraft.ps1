@@ -4,11 +4,15 @@
 .DESCRIPTION
     Downloads the Minecraft Launcher and Adoptium JDK, and stores launcher and game data
     beneath the script directory.
+.PARAMETER Update
+    Replaces the Java runtime when Adoptium has a newer patch, then starts the launcher.
 .NOTES
     The Adoptium endpoint selects the latest patch for the configured LTS feature release.
 #>
 [CmdletBinding()]
-param()
+param(
+    [switch]$Update
+)
 
 # Configuration
 
@@ -24,6 +28,7 @@ $runtimepath = Join-Path $bindir "runtime"
 $datadir = Join-Path $locationroot "data"
 $launcherpath = Join-Path $bindir "MinecraftLauncher.exe"
 $javaHome = Join-Path $runtimepath "temurin-$JavaVersion"
+$oldJavaHome = "$javaHome-old"
 $javaExePath = Join-Path $javaHome "bin\java.exe"
 $javaZipPath = Join-Path $runtimepath "temurin-$JavaVersion.zip"
 
@@ -69,6 +74,21 @@ function Save-Download {
     }
 }
 
+function Test-JavaOutdated {
+    # Adoptium redirects to a file named after the version, such as ..._hotspot_25.0.1_8.zip
+    $curlPath = Join-Path $env:SystemRoot "System32\curl.exe"
+    $latest = & $curlPath --fail --silent --show-error --output NUL --write-out "%{redirect_url}" $JavaApiUrl
+    if ($LASTEXITCODE -ne 0 -or -not $latest) {
+        throw "Could not check for a newer Java. The installed one was kept."
+    }
+    $release = Join-Path $javaHome "release"
+    if (-not (Test-Path $release -PathType Leaf)) { return $true }
+    $installed = Select-String -Path $release -Pattern '^IMPLEMENTOR_VERSION="Temurin-(.+)"'
+    if (-not $installed) { return $true }
+    $version = $installed.Matches[0].Groups[1].Value.Replace("+", "_")
+    return -not $latest.Contains("_$version.")
+}
+
 # Main
 
 Write-Host "Setting up required directories..." -ForegroundColor Cyan
@@ -90,9 +110,25 @@ if (-not (Test-Path $launcherpath)) {
 # Download and install Java runtime.
 Write-Host "`nChecking for Java runtime..." -ForegroundColor Cyan
 
-if (-not (Test-Path $javaExePath -PathType Leaf)) {
+$installJava = -not (Test-Path $javaExePath -PathType Leaf)
+if ($installJava) {
     Write-Host "Java runtime not found. Downloading and unzipping..." -ForegroundColor Yellow
+} elseif ($Update) {
+    try {
+        $installJava = Test-JavaOutdated
+    }
+    catch {
+        Write-Error $_.Exception.Message
+        exit 1
+    }
+    if ($installJava) {
+        Write-Host "A newer Java is available. Downloading and unzipping..." -ForegroundColor Yellow
+    } else {
+        Write-Host "Java is up to date." -ForegroundColor Green
+    }
+}
 
+if ($installJava) {
     if (-not (Save-Download -Uri $JavaApiUrl -OutputFile $javaZipPath -Description "Java Runtime")) {
         Write-Host "Setup failed. Exiting." -ForegroundColor Red
         exit 1
@@ -110,8 +146,24 @@ if (-not (Test-Path $javaExePath -PathType Leaf)) {
             throw "Failed to find java.exe in the downloaded archive."
         }
         $extractedJavaHome = $extractedJavaExe.Directory.Parent.FullName
-        Remove-Item $javaHome -Recurse -Force -ErrorAction SilentlyContinue
-        Move-Item $extractedJavaHome $javaHome
+        # Directory.Move renames, so it fails as a whole while Java is in use; Move-Item would move part of it
+        if (Test-Path $javaHome) {
+            Remove-Item $oldJavaHome -Recurse -Force -ErrorAction SilentlyContinue
+            try {
+                [System.IO.Directory]::Move($javaHome, $oldJavaHome)
+            }
+            catch {
+                throw "The installed Java is in use. Close Minecraft and try again."
+            }
+        }
+        try {
+            [System.IO.Directory]::Move($extractedJavaHome, $javaHome)
+        }
+        catch {
+            if (Test-Path $oldJavaHome) { [System.IO.Directory]::Move($oldJavaHome, $javaHome) }
+            throw
+        }
+        Remove-Item $oldJavaHome -Recurse -Force -ErrorAction SilentlyContinue
         Write-Host "Java extraction successful." -ForegroundColor Green
 
         Remove-Item $javaZipPath -Force -ErrorAction SilentlyContinue

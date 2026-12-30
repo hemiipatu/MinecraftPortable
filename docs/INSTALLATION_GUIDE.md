@@ -160,6 +160,19 @@ After the launcher's first start, `data/` holds the launcher profiles, versions 
 
 Downloaded components are checked and reused on later runs.
 
+### Updating Java
+
+Java is downloaded once and then kept. To get the latest patch of the same Java version, close Minecraft and run your launcher with the update option:
+
+| Launcher | Command |
+|----------|---------|
+| PowerShell | `.\start_minecraft.ps1 -Update` |
+| Command Prompt | `start_minecraft.bat --update` |
+| Python | `python start_minecraft.py --update` |
+| Bash | `./start_minecraft.sh --update` |
+
+The installed Java is kept until the new one is ready, and the launcher then starts as usual.
+
 ---
 
 ## 🐛 Troubleshooting

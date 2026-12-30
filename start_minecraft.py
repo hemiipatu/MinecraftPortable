@@ -9,8 +9,10 @@ Notes:
     configured LTS release.
 """
 
+import argparse
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -62,6 +64,7 @@ JAVA_EXE_SUBPATH = Path("Contents/Home/bin" if SYSTEM == "Darwin" else "bin") / 
 JAVA_URL = f"https://api.adoptium.net/v3/binary/latest/{JAVA_LTS_VERSION}/ga/{JAVA_API_OS}/x64/jdk/hotspot/normal/eclipse?project=jdk"
 JAVA_ARCHIVE_PATH = RUNTIME_PATH / f"temurin-{JAVA_LTS_VERSION}.{JAVA_ARCHIVE_EXT}"
 JAVA_DIR = RUNTIME_PATH / f"temurin-{JAVA_LTS_VERSION}"
+JAVA_OLD_DIR = RUNTIME_PATH / f"temurin-{JAVA_LTS_VERSION}-old"
 JAVA_EXE_PATH = JAVA_DIR / JAVA_EXE_SUBPATH
 JAVA_HOME = JAVA_EXE_PATH.parent.parent
 
@@ -195,14 +198,55 @@ def check_and_install_launcher():
         sys.exit(1)
 
 # Download and install Java runtime
-def check_and_install_java():
+def java_is_outdated() -> bool:
+    """Whether Adoptium has a newer patch than the installed Java Runtime."""
+    if requests is None:
+        print("ERROR: Updating requires the 'requests' package. Install it with: pip install requests")
+        sys.exit(1)
+    try:
+        # Adoptium redirects to a file named after the version, such as ..._hotspot_25.0.1_8.zip
+        response = requests.get(JAVA_URL, allow_redirects=False, timeout=30)
+        response.raise_for_status()
+        latest = response.headers["Location"]
+    except (requests.exceptions.RequestException, KeyError) as e:
+        print(f"ERROR: Could not check for a newer Java. The installed one was kept. Error: {e}")
+        sys.exit(1)
+
+    release = JAVA_HOME / "release"
+    text = release.read_text(encoding="utf-8") if release.is_file() else ""
+    installed = re.search(r'^IMPLEMENTOR_VERSION="Temurin-(.+)"', text, re.MULTILINE)
+    return installed is None or f"_{installed.group(1).replace('+', '_')}." not in latest
+
+
+def replace_java(new_java: Path) -> None:
+    """Moves a new Java Runtime into place, putting the installed one back if that fails."""
+    # Renaming fails as a whole while Java is in use, so the installed one is never left half deleted
+    if JAVA_DIR.exists():
+        if JAVA_OLD_DIR.exists():
+            shutil.rmtree(JAVA_OLD_DIR)
+        JAVA_DIR.replace(JAVA_OLD_DIR)
+    try:
+        new_java.replace(JAVA_DIR)
+    except OSError:
+        if JAVA_OLD_DIR.exists():
+            JAVA_OLD_DIR.replace(JAVA_DIR)
+        raise
+    shutil.rmtree(JAVA_OLD_DIR, ignore_errors=True)
+
+
+def check_and_install_java(update: bool = False):
     """Checks for, downloads, and extracts the platform-specific Java Runtime."""
     print("\n## ☕ Checking for Java Runtime...")
-    if JAVA_EXE_PATH.exists():
+    if not JAVA_EXE_PATH.exists():
+        print("Java runtime not found. Downloading and extracting...")
+    elif not update:
         print("Java runtime found. Skipping download.")
         return
-
-    print("Java runtime not found. Downloading and extracting...")
+    elif java_is_outdated():
+        print("A newer Java is available. Downloading and extracting...")
+    else:
+        print("Java is up to date.")
+        return
 
     if not download_file(JAVA_URL, JAVA_ARCHIVE_PATH):
         sys.exit(1)
@@ -227,9 +271,7 @@ def check_and_install_java():
         if not extracted_java.is_file():
             raise RuntimeError(f"Java executable not found in extracted archive: {extracted_java}")
 
-        if JAVA_DIR.exists():
-            shutil.rmtree(JAVA_DIR)
-        extracted_root.replace(JAVA_DIR)
+        replace_java(extracted_root)
     except (OSError, RuntimeError, tarfile.TarError, zipfile.BadZipFile, EOFError, zlib.error) as e:
         print(f"ERROR: Failed to extract Java Runtime. Error: {e}")
         sys.exit(1)
@@ -266,8 +308,12 @@ def start_minecraft():
 
 # Main
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Set up and launch Minecraft portably.")
+    parser.add_argument("--update", action="store_true",
+                        help="replace the Java runtime when Adoptium has a newer patch")
+    arguments = parser.parse_args()
     check_and_install_launcher()
-    check_and_install_java()
+    check_and_install_java(arguments.update)
     start_minecraft()
     print("\n✅ Script finished. Minecraft should be launching.")
     sys.exit(0)
