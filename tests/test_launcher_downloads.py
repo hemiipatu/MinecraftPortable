@@ -116,6 +116,61 @@ class PythonLauncherTests(unittest.TestCase):
         self.assertFalse(archive.exists())
         self.assertFalse((archive.parent / f"temurin-{launcher.JAVA_LTS_VERSION}-extract").exists())
 
+    def update_java(self, installed, archive_java=True, latest="25.0.2_10"):
+        """Runs an update over an installed Java, and returns the output and the Java folder."""
+        runtime = self.bin / "runtime"
+        home = runtime / "java"
+        (home / "bin").mkdir(parents=True)
+        (home / "bin" / "java").write_text("installed")
+        (home / "release").write_text(f'IMPLEMENTOR_VERSION="Temurin-{installed}"\n')
+        (runtime / "java-old").mkdir()  # left over from an update that was interrupted
+
+        def download(url, output):
+            with tarfile.open(output, "w:gz") as archive:
+                info = tarfile.TarInfo("jdk/bin/java" if archive_java else "jdk/readme")
+                info.size = 3
+                archive.addfile(info, io.BytesIO(b"new"))
+            return True
+
+        response = mock.Mock(headers={"Location": f"https://example.test/jdk_hotspot_{latest}.tar.gz"})
+        with mock.patch.multiple(
+            launcher, JAVA_DIR=home, JAVA_HOME=home, JAVA_OLD_DIR=runtime / "java-old",
+            JAVA_EXE_PATH=home / "bin" / "java", JAVA_EXE_SUBPATH=Path("bin/java"),
+            JAVA_ARCHIVE_PATH=runtime / "java.tar.gz", JAVA_ARCHIVE_EXT="tar.gz",
+            requests=mock.Mock(get=mock.Mock(return_value=response)),
+        ), mock.patch.object(launcher, "download_file", side_effect=download), \
+             redirect_stdout(io.StringIO()) as output:
+            try:
+                launcher.check_and_install_java(update=True)
+            except SystemExit as error:
+                self.assertEqual(error.code, 1)
+        return output.getvalue(), home
+
+    def test_update_replaces_an_older_java(self):
+        output, home = self.update_java("25.0.1+8")
+        self.assertIn("A newer Java is available", output)
+        self.assertEqual((home / "bin" / "java").read_text(), "new")
+        self.assertEqual([path.name for path in home.parent.iterdir()], ["java"])
+
+    def test_update_keeps_the_latest_java(self):
+        output, home = self.update_java("25.0.2+10")
+        self.assertIn("Java is up to date", output)
+        self.assertEqual((home / "bin" / "java").read_text(), "installed")
+
+    def test_failed_update_keeps_the_installed_java(self):
+        output, home = self.update_java("25.0.1+8", archive_java=False)
+        self.assertIn("Failed to extract Java Runtime", output)
+        self.assertEqual((home / "bin" / "java").read_text(), "installed")
+
+    def test_java_is_put_back_when_the_new_one_cannot_be_moved(self):
+        home, old = self.root / "java", self.root / "java-old"
+        home.mkdir()
+        (home / "installed").touch()
+        with mock.patch.multiple(launcher, JAVA_DIR=home, JAVA_OLD_DIR=old), self.assertRaises(OSError):
+            launcher.replace_java(self.root / "missing")
+        self.assertTrue((home / "installed").exists())
+        self.assertFalse(old.exists())
+
     def test_launch_os_errors_are_reported_but_unexpected_errors_propagate(self):
         with mock.patch.object(launcher.subprocess, "Popen", side_effect=PermissionError("denied")), \
              redirect_stdout(io.StringIO()) as output, \
@@ -260,7 +315,7 @@ class ShellLauncherTests(unittest.TestCase):
             shutil.copyfile(ROOT / "start_minecraft.sh", root / "start_minecraft.sh")
             archive = root / "source.tar.gz"
             create_linux_archive(archive)
-            java = root / "bin" / "runtime" / "temurin-25" / "bin" / "java"
+            java = root / "bin" / "runtime" / f"temurin-{launcher.JAVA_LTS_VERSION}" / "bin" / "java"
             java.parent.mkdir(parents=True)
             java.touch()
             tools = root / "tools"
@@ -307,6 +362,44 @@ class ShellLauncherTests(unittest.TestCase):
             self.assertIn("Failed to download or extract Minecraft Launcher", result.stdout)
             self.assertFalse((root / "bin" / "minecraft-launcher").exists())
             self.assertEqual(list((root / "bin").glob(".launcher-*")), [])
+
+    def test_update_replaces_only_an_older_java(self):
+        for installed, latest, expected in (
+            ("25.0.1+8", "25.0.2_10", "new"),
+            ("25.0.2+10", "25.0.2_10", "installed"),
+            ("25.0.1+8", "", "installed"),  # Adoptium cannot be reached
+        ):
+            with self.subTest(installed=installed, latest=latest), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                shutil.copyfile(ROOT / "start_minecraft.sh", root / "start_minecraft.sh")
+                app = root / "bin" / "minecraft-launcher" / "minecraft-launcher"
+                app.parent.mkdir(parents=True)
+                app.write_text("#!/bin/sh\n")
+                app.chmod(0o755)
+                home = root / "bin" / "runtime" / f"temurin-{launcher.JAVA_LTS_VERSION}"
+                (home / "bin").mkdir(parents=True)
+                (home / "bin" / "java").write_text("installed")
+                (home / "release").write_text(f'IMPLEMENTOR_VERSION="Temurin-{installed}"\n')
+                archive = root / "java.tar.gz"
+                with tarfile.open(archive, "w:gz") as file:
+                    info = tarfile.TarInfo("jdk/bin/java")
+                    info.size = 3
+                    file.addfile(info, io.BytesIO(b"new"))
+                tools = root / "tools"
+                tools.mkdir()
+                curl = tools / "curl"
+                url = f"https://example.test/jdk_hotspot_{latest}.tar.gz" if latest else ""
+                curl.write_text(f'#!/bin/sh\ncase "$*" in *redirect_url*) printf %s "{url}" ;; *) cat "{archive}" ;; esac\n')
+                curl.chmod(0o755)
+                env = {**os.environ, "PATH": str(tools) + os.pathsep + os.environ["PATH"]}
+
+                result = subprocess.run(
+                    ["bash", str(root / "start_minecraft.sh"), "--update"],
+                    env=env, capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(result.returncode, 0 if latest else 1, result.stdout)
+                self.assertEqual((home / "bin" / "java").read_text(), expected)
+                self.assertEqual([path.name for path in home.parent.iterdir()], [home.name])
 
 
 if __name__ == "__main__":

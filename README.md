@@ -148,6 +148,19 @@ Run the launcher for your operating system from the repository root:
 
 The launcher creates the `bin/`, `bin/runtime/`, and `data/` directories when needed and uses `data/` for portable Minecraft working data.
 
+### Updating Java
+
+Java is downloaded once and then kept. To get the latest patch of the same Java version, add the update option:
+
+| Launcher | Command |
+|----------|---------|
+| PowerShell | `.\start_minecraft.ps1 -Update` |
+| Command Prompt | `start_minecraft.bat --update` |
+| Python | `python start_minecraft.py --update` |
+| Bash | `./start_minecraft.sh --update` |
+
+It downloads Java only when Adoptium has a newer patch, and keeps the installed one until the new one is ready. Close Minecraft first. The launcher then starts as usual.
+
 ## 🏗️ Architecture Diagram
 
 ```
@@ -191,7 +204,9 @@ MinecraftPortable/
 │   └── ...
 ├── docs/
 │   └── INSTALLATION_GUIDE.md           (Installation instructions)
-├── tests/                              (Launcher tests)
+├── tests/                              (Launcher and tool tests)
+├── tools/
+│   └── update_java_version.py          (Java version check)
 ├── start_minecraft.ps1                 (PowerShell launcher)
 ├── start_minecraft.bat                 (Batch launcher)
 ├── start_minecraft.py                  (Python launcher)
@@ -359,6 +374,7 @@ To report a vulnerability privately, see the [Security Policy](SECURITY.md).
 - CodeQL scans Python and GitHub Actions workflows on pushes, pull requests, and weekly. It does not analyse the batch, shell, or PowerShell launchers.
 - CodeQL alerts appear in the repository's Security tab. Code scanning must be available and enabled for the repository; disable CodeQL default setup if using this advanced workflow.
 - A weekly health check confirms the Minecraft Launcher downloads and the Adoptium Java API are reachable, and opens an issue when one fails. While that issue is open it checks daily, and closes it once they all answer.
+- A weekly Java check compares the launchers with the Java version the latest Minecraft release needs, and opens a pull request when a newer one is needed. Run `python tools/update_java_version.py --check` to compare by hand.
 - Dependabot keeps the GitHub Actions up to date weekly.
 
 ## 📚 File Reference
@@ -370,8 +386,10 @@ To report a vulnerability privately, see the [Security Policy](SECURITY.md).
 | `.github/workflows/ci.yml` | Launcher tests, Ruff and ShellCheck | Linux |
 | `.github/workflows/codeql.yml` | CodeQL security analysis | Linux |
 | `.github/workflows/source_health.yml` | Weekly check of the launcher and Java download sources | All |
+| `.github/workflows/java_version.yml` | Weekly check of the Java version Minecraft needs | All |
 | `.github/dependabot.yml` | Weekly GitHub Actions updates | All |
-| `tests/` | Launcher tests | Python |
+| `tests/` | Launcher and tool tests | Python |
+| `tools/update_java_version.py` | Moves the launchers and docs to the Java version Minecraft needs | Python |
 | `start_minecraft.ps1` | Primary launcher | Windows (PowerShell) |
 | `start_minecraft.bat` | Alternative launcher | Windows (cmd.exe) |
 | `start_minecraft.py` | Cross-platform launcher | Windows, Linux & macOS (Python) |

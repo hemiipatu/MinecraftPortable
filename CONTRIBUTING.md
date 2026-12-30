@@ -44,6 +44,6 @@ Run the same checks as CI:
 
 ```bash
 python -m unittest discover -s tests -v
-ruff check --select E4,E7,E9,F,I,BLE,SIM,PLW1510 start_minecraft.py tests
+ruff check --select E4,E7,E9,F,I,BLE,SIM,PLW1510 start_minecraft.py tests tools
 shellcheck start_minecraft.sh
 ```
