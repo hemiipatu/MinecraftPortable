@@ -1,5 +1,6 @@
 """Runs the PowerShell and batch launchers on Windows, against a local server and a stand-in launcher."""
 
+import contextlib
 import hashlib
 import io
 import json
@@ -65,6 +66,10 @@ class DownloadHandler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
+    def handle(self):
+        with contextlib.suppress(ConnectionError):  # the launcher gave up
+            super().handle()
+
     def do_GET(self):
         server = self.server
         server.requests.append(self.path)
@@ -118,6 +123,7 @@ class WindowsLauncherTests:
     """Tests shared by both launchers."""
 
     script = command = update_option = ""
+    short_limits = ()
 
     @classmethod
     def setUpClass(cls):
@@ -250,6 +256,12 @@ class WindowsLauncherTests:
                 self.assertIn("not signed by Mojang", self.run_launcher(code=1))
                 self.assertEqual([path.name for path in self.bin.iterdir()], ["runtime"])
 
+    def test_stalled_download_is_given_up(self):
+        self.change_script(*self.short_limits)
+        self.server.launcher_mode = "paused"
+        self.run_launcher(code=1)
+        self.assertEqual([path.name for path in self.bin.iterdir()], ["runtime"])
+
     def test_download_without_https_is_refused(self):
         self.change_script(b'=http"', b'=https"')  # as in the real script
         self.run_launcher(code=1)
@@ -297,6 +309,7 @@ class PowerShellLauncherTests(WindowsLauncherTests, unittest.TestCase):
     script = "start_minecraft.ps1"
     command = (*POWERSHELL, "-File")
     update_option = "-Update"
+    short_limits = (b'"60", "--retry", "3"', b'"2", "--retry", "0"')
 
 
 @unittest.skipUnless(sys.platform == "win32", "needs Windows")
@@ -304,6 +317,7 @@ class BatchLauncherTests(WindowsLauncherTests, unittest.TestCase):
     script = "start_minecraft.bat"
     command = ("cmd.exe", "/d", "/c")
     update_option = "--update"
+    short_limits = (b"60 --retry 3", b"2 --retry 0")
 
     def test_settings_do_not_leak_into_the_command_prompt(self):
         self.install(LATEST_JAVA)

@@ -34,7 +34,8 @@ JAVA_HOME_BIN="${JAVA_HOME}/bin/java"
 # Helpers
 
 download() {
-    curl -fsS --proto '=https' "$@"
+    # Gives up on a stalled download instead of waiting forever
+    curl -fsS --proto '=https' --connect-timeout 30 --speed-limit 1000 --speed-time 60 --retry 3 "$@"
 }
 
 create_dirs() {
@@ -112,7 +113,9 @@ check_and_start() {
         echo "Minecraft Launcher not found. Downloading..."
         local extract_path
         extract_path="$(mktemp -d "${ROOT_DIR}/bin/.launcher-XXXXXX")"
-        if ! download -L "${LAUNCHER_URL}" | tar -xz -C "${extract_path}" minecraft-launcher/minecraft-launcher; then
+        # Saved first, because a retry would repeat data already sent to tar
+        if ! download -L "${LAUNCHER_URL}" -o "${extract_path}/launcher.tar.gz" ||
+            ! tar -xzf "${extract_path}/launcher.tar.gz" -C "${extract_path}" minecraft-launcher/minecraft-launcher; then
             rm -rf "${extract_path}"
             echo "ERROR: Failed to download or extract Minecraft Launcher."
             return 1

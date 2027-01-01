@@ -131,6 +131,34 @@ class PythonLauncherTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "not signed"):
                 launcher.check_launcher_signature(self.root / "launcher")
 
+    def test_older_python_extracts_links_only_within_the_folder(self):
+        def extract(*links):
+            archive = self.root / "links.tar.gz"
+            with tarfile.open(archive, "w:gz") as file:
+                info = tarfile.TarInfo("jdk/legal/base/LICENSE")
+                info.size = 7
+                file.addfile(info, io.BytesIO(b"licence"))
+                for name, target in links:
+                    info = tarfile.TarInfo(name)
+                    info.type, info.linkname = tarfile.SYMTYPE, target
+                    file.addfile(info)
+            destination = self.root / "extracted"
+            shutil.rmtree(destination, ignore_errors=True)
+            destination.mkdir()
+            launcher.safe_extract_tar(archive, destination)
+            return destination
+
+        with mock.patch.object(launcher, "tarfile", mock.Mock(spec=["open"], open=tarfile.open)):
+            destination = extract(("jdk/legal/jlink/LICENSE", "../base/LICENSE"))
+            self.assertEqual((destination / "jdk/legal/jlink/LICENSE").read_text(), "licence")
+            for links in (
+                [("jdk/link", "/etc/passwd")],
+                [("jdk/link", "../../outside")],
+                [("jdk/folder", ".."), ("jdk/folder/link", "../outside")],  # leaves only through the first link
+            ):
+                with self.subTest(links=links), self.assertRaisesRegex(RuntimeError, "Unsafe TAR member"):
+                    extract(*links)
+
     def test_invalid_java_archive_is_reported_and_cleaned_up(self):
         archive = self.bin / "runtime" / "java.zip"
         archive.parent.mkdir(parents=True)
@@ -373,7 +401,7 @@ class ShellLauncherTests(unittest.TestCase):
             tools = root / "tools"
             tools.mkdir()
             curl = tools / "curl"
-            curl.write_text('#!/bin/sh\nprintf x >> "$DOWNLOAD_LOG"\ncat "$LAUNCHER_ARCHIVE"\n')
+            curl.write_text('#!/bin/sh\nfor output; do :; done\nprintf x >> "$DOWNLOAD_LOG"\ncp "$LAUNCHER_ARCHIVE" "$output"\n')
             curl.chmod(0o755)
             env = os.environ.copy()
             env.update({

@@ -47,6 +47,8 @@ set "datadir=%locationroot%\data"
 :: Required Windows utilities
 set "curl=%systemroot%\system32\curl.exe"
 set "curl_options=--fail --silent --show-error --proto =https"
+:: Gives up on a stalled download instead of waiting forever
+set "curl_options=%curl_options% --connect-timeout 30 --speed-limit 1000 --speed-time 60 --retry 3"
 set "certutil=%systemroot%\system32\certutil.exe"
 set "powershell=%systemroot%\system32\WindowsPowerShell\v1.0\powershell.exe"
 set "tar=%systemroot%\system32\tar.exe"
