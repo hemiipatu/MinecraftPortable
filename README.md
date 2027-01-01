@@ -370,7 +370,7 @@ To report a vulnerability privately, see the [Security Policy](SECURITY.md).
 
 ### Automated Checks
 
-- CI runs launcher tests on Python 3.8 and 3.14, Ruff on Python files, and ShellCheck on the Linux launcher.
+- CI runs launcher tests on Python 3.8 and 3.14, the PowerShell and batch launchers on Windows, Ruff on Python files, and ShellCheck on the Linux launcher.
 - CodeQL scans Python and GitHub Actions workflows on pushes, pull requests, and weekly. It does not analyse the batch, shell, or PowerShell launchers.
 - CodeQL alerts appear in the repository's Security tab. Code scanning must be available and enabled for the repository; disable CodeQL default setup if using this advanced workflow.
 - A weekly health check confirms the Minecraft Launcher downloads and the Adoptium Java API are reachable, and opens an issue when one fails. While that issue is open it checks daily, and closes it once they all answer.
@@ -383,7 +383,7 @@ To report a vulnerability privately, see the [Security Policy](SECURITY.md).
 |------|---------|----------|
 | `.github/ISSUE_TEMPLATE/config.yml` | Issue chooser settings and support links | All |
 | `.github/ISSUE_TEMPLATE/issue.yml` | Reusable form for reporting issues and suggestions | All |
-| `.github/workflows/ci.yml` | Launcher tests, Ruff and ShellCheck | Linux |
+| `.github/workflows/ci.yml` | Launcher tests, Ruff and ShellCheck | Linux, Windows |
 | `.github/workflows/codeql.yml` | CodeQL security analysis | Linux |
 | `.github/workflows/source_health.yml` | Weekly check of the launcher and Java download sources | All |
 | `.github/workflows/java_version.yml` | Weekly check of the Java version Minecraft needs | All |
