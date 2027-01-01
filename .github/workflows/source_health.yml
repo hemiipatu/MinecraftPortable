@@ -49,11 +49,11 @@ jobs:
               return str(value).replace('|', '\\|').replace('`', "'").replace('\r', ' ').replace('\n', ' ').strip()
 
           # The services the launchers download from (see start_minecraft.ps1 and start_minecraft.py).
-          # `content` is text the response must contain, if any.
+          # `content` is text the response must contain, if any; '' accepts any text, but makes a missing file (404) fail.
           SERVICES = [
-              ('Minecraft Launcher (Windows)', 'https://launcher.mojang.com/download/Minecraft.exe', None),
-              ('Minecraft Launcher (Linux)', 'https://launcher.mojang.com/download/Minecraft.tar.gz', None),
-              ('Minecraft Launcher (macOS)', 'https://launcher.mojang.com/download/Minecraft.dmg', None),
+              ('Minecraft Launcher (Windows)', 'https://launcher.mojang.com/download/Minecraft.exe', ''),
+              ('Minecraft Launcher (Linux)', 'https://launcher.mojang.com/download/Minecraft.tar.gz', ''),
+              ('Minecraft Launcher (macOS)', 'https://launcher.mojang.com/download/Minecraft.dmg', ''),
               ('Java releases (Adoptium API)', 'https://api.adoptium.net/v3/info/available_releases', 'available_lts_releases'),
           ]
 
