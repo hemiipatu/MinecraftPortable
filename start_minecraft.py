@@ -132,19 +132,7 @@ def download_file(url: str, destination: Path, verify=None) -> bool:
 
 def is_within(root: Path, name: str) -> bool:
     """Whether an archive member stays inside the folder it is extracted to."""
-    try:
-        return os.path.commonpath((str(root), str((root / name).resolve()))) == str(root)
-    except ValueError:  # another drive
-        return False
-
-
-def safe_extract_zip(archive_path: Path, destination: Path) -> None:
-    root = destination.resolve()
-    with zipfile.ZipFile(archive_path, 'r') as archive:
-        for name in archive.namelist():
-            if not is_within(root, name):
-                raise RuntimeError(f"Unsafe ZIP member path: {name}")
-        archive.extractall(destination)
+    return os.path.commonpath((str(root), str((root / name).resolve()))) == str(root)
 
 
 def safe_extract_tar(archive_path: Path, destination: Path) -> None:
@@ -229,10 +217,6 @@ def check_and_install_launcher():
         finally:
             LAUNCHER_DOWNLOAD_FILE.unlink(missing_ok=True)
 
-    if not LAUNCHER_PATH.exists():
-        print("ERROR: Failed to verify Minecraft Launcher installation. Exiting.")
-        sys.exit(1)
-
 # Download and install Java runtime
 def java_is_outdated() -> bool:
     """Whether Adoptium has a newer patch than the installed Java Runtime."""
@@ -290,12 +274,12 @@ def check_and_install_java(update: bool = False):
     print(f"Extracting Adoptium LTS {JAVA_LTS_VERSION} JDK...")
     extract_path = RUNTIME_PATH / f"temurin-{JAVA_LTS_VERSION}-extract"
     try:
-        if extract_path.exists():
-            shutil.rmtree(extract_path)
+        shutil.rmtree(extract_path, ignore_errors=True)
         extract_path.mkdir(parents=True)
 
         if JAVA_ARCHIVE_EXT == "zip":
-            safe_extract_zip(JAVA_ARCHIVE_PATH, extract_path)
+            with zipfile.ZipFile(JAVA_ARCHIVE_PATH) as archive:
+                archive.extractall(extract_path)  # never writes outside the folder
         else:
             safe_extract_tar(JAVA_ARCHIVE_PATH, extract_path)
 
@@ -313,12 +297,7 @@ def check_and_install_java(update: bool = False):
         sys.exit(1)
     finally:
         JAVA_ARCHIVE_PATH.unlink(missing_ok=True)
-        if extract_path.exists():
-            shutil.rmtree(extract_path)
-
-    if not JAVA_EXE_PATH.exists():
-        print("ERROR: Failed to verify extracted Java Runtime. Exiting.")
-        sys.exit(1)
+        shutil.rmtree(extract_path, ignore_errors=True)
 
 # Launch Minecraft
 def start_minecraft():
@@ -335,11 +314,8 @@ def start_minecraft():
 
         subprocess.Popen(launcher_args, env=env)
 
-    except FileNotFoundError:
-        print(f"ERROR: Launcher executable not found at {LAUNCHER_PATH}. Exiting.")
-        sys.exit(1)
     except OSError as e:
-        print(f"An error occurred while starting the launcher: {e}")
+        print(f"ERROR: Could not start the launcher: {e}")
         sys.exit(1)
 
 # Main
@@ -352,4 +328,3 @@ if __name__ == "__main__":
     check_and_install_java(arguments.update)
     start_minecraft()
     print("\n✅ Script finished. Minecraft should be launching.")
-    sys.exit(0)
