@@ -45,6 +45,8 @@ def required_java() -> tuple:
     """The latest Minecraft release and the Java version it needs."""
     manifest = fetch_json(MANIFEST_URL)
     release = manifest["latest"]["release"]
+    if not re.fullmatch(r"[\w. -]+", release):  # it is written to the workflow's outputs and pull request
+        raise RuntimeError(f"Unexpected Minecraft version: {release!r}")
     url = next(version["url"] for version in manifest["versions"] if version["id"] == release)
     return release, int(fetch_json(url)["javaVersion"]["majorVersion"])
 

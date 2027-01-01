@@ -17,7 +17,7 @@
 ### What It Does
 
 1. **Downloads the official Minecraft Launcher** automatically
-2. **Provisions a bundled Java runtime** (Adoptium JDK 25 LTS) for guaranteed compatibility
+2. **Downloads its own Java runtime** (Adoptium JDK 25 LTS) and offers it to the launcher, which may use the Java that comes with Minecraft instead
 3. **Stores all game data locally** in organized subdirectories
 4. **Supports cross-platform execution** via PowerShell, batch, Python, and shell scripts
 5. **Eliminates system-wide installation** requirements
@@ -265,7 +265,7 @@ JAVA_LTS_VERSION = "25"  # Change as needed
 
 ### Customising the Launcher URL
 
-If you want to use a different launcher source:
+If you want to use a different launcher source (on Windows, the file must still be signed by Mojang):
 
 **PowerShell:**
 ```powershell
@@ -364,6 +364,7 @@ python3 start_minecraft.py
 - **No system modification:** Portable installation makes no changes to Windows Registry or system files
 - **Local storage:** All game data remains in the portable directory; no files written to `%appdata%`
 - **Official sources:** Launcher and Java downloaded from official Mojang and Adoptium repositories
+- **Checked downloads:** Every download must use HTTPS. Java must match the SHA-256 checksum Adoptium publishes, and the Windows launcher must be signed by Mojang; anything else is deleted. Mojang publishes no checksum for the Linux launcher, and the macOS one is not checked by the script.
 - **Standalone:** Game doesn't depend on system-wide Java installation, reducing compatibility issues
 
 To report a vulnerability privately, see the [Security Policy](SECURITY.md).

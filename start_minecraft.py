@@ -10,6 +10,7 @@ Notes:
 """
 
 import argparse
+import hashlib
 import os
 import platform
 import re
@@ -62,6 +63,7 @@ else:  # Linux
 # Java runtime paths; a macOS JDK keeps its files in Contents/Home
 JAVA_EXE_SUBPATH = Path("Contents/Home/bin" if SYSTEM == "Darwin" else "bin") / JAVA_EXE_NAME
 JAVA_URL = f"https://api.adoptium.net/v3/binary/latest/{JAVA_LTS_VERSION}/ga/{JAVA_API_OS}/x64/jdk/hotspot/normal/eclipse?project=jdk"
+JAVA_CHECKSUM_URL = f"https://api.adoptium.net/v3/assets/latest/{JAVA_LTS_VERSION}/hotspot?os={JAVA_API_OS}&architecture=x64&image_type=jdk&vendor=eclipse"
 JAVA_ARCHIVE_PATH = RUNTIME_PATH / f"temurin-{JAVA_LTS_VERSION}.{JAVA_ARCHIVE_EXT}"
 JAVA_DIR = RUNTIME_PATH / f"temurin-{JAVA_LTS_VERSION}"
 JAVA_OLD_DIR = RUNTIME_PATH / f"temurin-{JAVA_LTS_VERSION}-old"
@@ -69,8 +71,35 @@ JAVA_EXE_PATH = JAVA_DIR / JAVA_EXE_SUBPATH
 JAVA_HOME = JAVA_EXE_PATH.parent.parent
 
 # Helpers
-def download_file(url: str, destination: Path, headers=None) -> bool:
-    """Streams a download to a temporary file, then moves it into place."""
+def check_launcher_signature(path: Path) -> None:
+    """Raises RuntimeError unless a Windows launcher is signed by Mojang."""
+    powershell = Path(os.environ["SYSTEMROOT"], "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    command = (
+        "$signature = Get-AuthenticodeSignature -LiteralPath $env:LAUNCHER_FILE; "
+        "if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.GetNameInfo('SimpleName', $false) "
+        "-notin 'Mojang AB', 'Microsoft Corporation') { exit 1 }"
+    )
+    # Modules of a newer PowerShell this was started from do not work in Windows PowerShell
+    env = {name: value for name, value in os.environ.items() if name.upper() != "PSMODULEPATH"}
+    env["LAUNCHER_FILE"] = str(path)
+    if subprocess.run([str(powershell), "-NoProfile", "-Command", command], env=env, check=False).returncode != 0:
+        raise RuntimeError("The file is not signed by Mojang, so it was deleted.")
+
+
+def check_java_checksum(path: Path) -> None:
+    """Raises RuntimeError unless Adoptium publishes the checksum of a downloaded Java."""
+    response = requests.get(JAVA_CHECKSUM_URL, timeout=30)
+    response.raise_for_status()
+    checksum = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            checksum.update(chunk)
+    if f'"{checksum.hexdigest()}"' not in response.text:
+        raise RuntimeError("The file does not match Adoptium's checksum, so it was deleted.")
+
+
+def download_file(url: str, destination: Path, verify=None) -> bool:
+    """Streams a download to a temporary file, verifies it, then moves it into place."""
     if requests is None:
         print("ERROR: Downloading requires the 'requests' package. Install it with: pip install requests")
         return False
@@ -79,8 +108,10 @@ def download_file(url: str, destination: Path, headers=None) -> bool:
     temporary_path = destination.with_name(f"{destination.name}.part")
     print(f"Downloading {filename}...")
     try:
-        with requests.get(url, headers=headers or {}, stream=True, timeout=30) as r:
+        with requests.get(url, stream=True, timeout=30) as r:
             r.raise_for_status()
+            if not r.url.startswith("https://"):
+                raise RuntimeError("The download was redirected to an address without HTTPS.")
             with open(temporary_path, 'wb') as f:
                 for chunk in r.iter_content(chunk_size=1024 * 1024):
                     if chunk:
@@ -88,9 +119,11 @@ def download_file(url: str, destination: Path, headers=None) -> bool:
         if temporary_path.stat().st_size == 0:
             print(f"ERROR: Failed to download {filename}. The server returned an empty file.")
             return False
+        if verify:
+            verify(temporary_path)
         os.replace(temporary_path, destination)
         return True
-    except (requests.exceptions.RequestException, OSError) as e:
+    except (requests.exceptions.RequestException, OSError, RuntimeError) as e:
         print(f"ERROR: Failed to download {filename}. Error: {e}")
         return False
     finally:
@@ -176,7 +209,8 @@ def check_and_install_launcher():
         return
 
     print("Launcher not found. Attempting to install...")
-    if not download_file(LAUNCHER_URL, LAUNCHER_DOWNLOAD_FILE):
+    verify = check_launcher_signature if SYSTEM == "Windows" else None
+    if not download_file(LAUNCHER_URL, LAUNCHER_DOWNLOAD_FILE, verify):
         sys.exit(1)
 
     if SYSTEM != "Windows":  # there, the download is the launcher itself
@@ -248,7 +282,7 @@ def check_and_install_java(update: bool = False):
         print("Java is up to date.")
         return
 
-    if not download_file(JAVA_URL, JAVA_ARCHIVE_PATH):
+    if not download_file(JAVA_URL, JAVA_ARCHIVE_PATH, check_java_checksum):
         sys.exit(1)
 
     print(f"Extracting Adoptium LTS {JAVA_LTS_VERSION} JDK...")

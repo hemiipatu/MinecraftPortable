@@ -1,6 +1,8 @@
 """Runs the PowerShell and batch launchers on Windows, against a local server and a stand-in launcher."""
 
+import hashlib
 import io
+import json
 import os
 import re
 import subprocess
@@ -53,6 +55,7 @@ class DownloadServer(ThreadingHTTPServer):
         self.java = java_archive()
         self.launcher_mode = "complete"
         self.java_online = True
+        self.checksum = None  # the right one
         self.requests = []
         self.half_sent = threading.Event()
         self.send_rest = threading.Event()
@@ -72,6 +75,9 @@ class DownloadHandler(BaseHTTPRequestHandler):
             self.send_header("Location", f"/jdk_hotspot_{LATEST_JAVA.replace('+', '_')}.zip")
             self.send_header("Content-Length", "0")
             self.end_headers()
+        elif self.path.startswith("/v3/assets/latest/"):
+            checksum = server.checksum or hashlib.sha256(server.java).hexdigest()
+            self.send_content(json.dumps([{"binary": {"package": {"checksum": checksum}}}], indent=4).encode())
         elif self.path.startswith("/jdk_hotspot_") and server.java:
             self.send_content(server.java)
         else:
@@ -142,12 +148,18 @@ class WindowsLauncherTests:
         self.addCleanup(self.server.send_rest.set)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
-        content = (ROOT / self.script).read_bytes()
         address = f"http://127.0.0.1:{self.server.server_port}".encode()
-        for source in (b"https://launcher.mojang.com", b"https://api.adoptium.net"):
-            self.assertEqual(content.count(source), 1)
-            content = content.replace(source, address)
-        (self.root / self.script).write_bytes(content)
+        self.change_script(b"https://launcher.mojang.com", address)
+        self.change_script(b"https://api.adoptium.net", address, count=2)
+        self.change_script(b"=https", b"=http")
+        # The stand-in cannot be signed, so only a valid signature of someone else is refused
+        self.change_script(b"-ne 'Valid' -or", b"-eq 'Valid' -and")
+
+    def change_script(self, old, new, count=1):
+        script = self.root / self.script
+        content = (script if script.exists() else ROOT / self.script).read_bytes()
+        self.assertEqual(content.count(old), count, old)
+        script.write_bytes(content.replace(old, new))
 
     def start(self, *options):
         return subprocess.Popen(
@@ -192,12 +204,12 @@ class WindowsLauncherTests:
         self.assertEqual(self.launcher.read_bytes(), self.stand_in)
         self.assert_java(self.runtime / JAVA_FOLDER, "new")
         self.assertTrue((self.root / "data").is_dir())
-        self.assertEqual(len(self.server.requests), 3, self.server.requests)
+        self.assertEqual(len(self.server.requests), 4, self.server.requests)
         self.assertIn(f"/v3/binary/latest/{JAVA_LTS}/ga/windows/x64/jdk/", self.server.requests[1])
 
         self.run_launcher()
         self.assert_started()
-        self.assertEqual(len(self.server.requests), 3, self.server.requests)
+        self.assertEqual(len(self.server.requests), 4, self.server.requests)
 
     def test_unfinished_download_is_not_taken_for_the_launcher(self):
         self.install(LATEST_JAVA)
@@ -226,6 +238,23 @@ class WindowsLauncherTests:
                 self.run_launcher(code=1)
                 self.assertEqual([path.name for path in self.bin.iterdir()], ["runtime"])
 
+    def test_launcher_not_signed_by_mojang_is_refused(self):
+        self.install(LATEST_JAVA)
+        self.launcher.unlink()
+        system_program = Path(os.environ["SYSTEMROOT"], "System32", "whoami.exe").read_bytes()
+        for signer, content in (("Microsoft Windows", system_program), ("nobody", self.stand_in)):
+            with self.subTest(signer=signer):
+                if signer == "nobody":
+                    self.change_script(b"-eq 'Valid' -and", b"-ne 'Valid' -or")  # as in the real script
+                self.server.launcher = content
+                self.assertIn("not signed by Mojang", self.run_launcher(code=1))
+                self.assertEqual([path.name for path in self.bin.iterdir()], ["runtime"])
+
+    def test_download_without_https_is_refused(self):
+        self.change_script(b'=http"', b'=https"')  # as in the real script
+        self.run_launcher(code=1)
+        self.assertEqual(self.server.requests, [])
+
     def test_update_replaces_an_older_java(self):
         home = self.install("25.0.1+8")
         (self.runtime / f"{JAVA_FOLDER}-old").mkdir()  # left over from an update that was interrupted
@@ -241,15 +270,17 @@ class WindowsLauncherTests:
 
     def test_failed_update_keeps_the_installed_java(self):
         home = self.install("25.0.1+8")
-        for problem, archive in (
-            ("offline", None),
-            ("download fails", None),
-            ("no java", java_archive(executable=False)),
-            ("broken archive", b"not a zip"),
+        for problem, archive, checksum in (
+            ("offline", None, None),
+            ("download fails", None, None),
+            ("wrong checksum", java_archive(), "0" * 64),
+            ("no java", java_archive(executable=False), None),
+            ("broken archive", b"not a zip", None),
         ):
             with self.subTest(problem=problem):
                 self.server.java_online = problem != "offline"
                 self.server.java = archive
+                self.server.checksum = checksum
                 self.run_launcher(self.update_option, code=1)
                 self.assert_java(home, "installed")
 
