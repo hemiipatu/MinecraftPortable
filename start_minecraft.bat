@@ -9,6 +9,9 @@
 :: Notes:
 ::   The Adoptium endpoint selects the latest patch for the configured LTS release.
 
+rem Keeps JAVA_HOME and PATH as they were in the Command Prompt this is run from
+setlocal EnableExtensions DisableDelayedExpansion
+
 title Minecraft 'portable' launcher.
 color 02
 

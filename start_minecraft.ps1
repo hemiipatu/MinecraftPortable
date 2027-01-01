@@ -38,7 +38,7 @@ function New-Directory {
     param(
         [Parameter(Mandatory=$true)][string]$Path
     )
-    if (-not (Test-Path $Path)) {
+    if (-not (Test-Path -LiteralPath $Path)) {
         Write-Verbose "Creating directory: $Path"
         New-Item -ItemType Directory -Path $Path -Force | Out-Null
     }
@@ -55,7 +55,7 @@ function Save-Download {
     $partialFile = "$OutputFile.part"
     try {
         $curlPath = Join-Path $env:SystemRoot "System32\curl.exe"
-        if (-not (Test-Path $curlPath -PathType Leaf)) {
+        if (-not (Test-Path -LiteralPath $curlPath -PathType Leaf)) {
             throw "curl.exe was not found at $curlPath."
         }
 
@@ -63,15 +63,15 @@ function Save-Download {
         if ($LASTEXITCODE -ne 0) {
             throw "curl.exe exited with code $LASTEXITCODE."
         }
-        if (-not (Test-Path $partialFile -PathType Leaf) -or (Get-Item $partialFile).Length -eq 0) {
+        if (-not (Test-Path -LiteralPath $partialFile -PathType Leaf) -or (Get-Item -LiteralPath $partialFile).Length -eq 0) {
             throw "Download failed: File is missing or empty at $($partialFile)."
         }
-        Move-Item $partialFile $OutputFile -Force -ErrorAction Stop
+        Move-Item -LiteralPath $partialFile -Destination $OutputFile -Force -ErrorAction Stop
         Write-Host "Download successful: $($Description)" -ForegroundColor Green
         return $true
     }
     catch {
-        Remove-Item $partialFile -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $partialFile -Force -ErrorAction SilentlyContinue
         Write-Error "Failed to download $($Description). Details: $($_.Exception.Message)"
         return $false
     }
@@ -85,8 +85,8 @@ function Test-JavaOutdated {
         throw "Could not check for a newer Java. The installed one was kept."
     }
     $release = Join-Path $javaHome "release"
-    if (-not (Test-Path $release -PathType Leaf)) { return $true }
-    $installed = Select-String -Path $release -Pattern '^IMPLEMENTOR_VERSION="Temurin-(.+)"'
+    if (-not (Test-Path -LiteralPath $release -PathType Leaf)) { return $true }
+    $installed = Select-String -LiteralPath $release -Pattern '^IMPLEMENTOR_VERSION="Temurin-(.+)"'
     if (-not $installed) { return $true }
     $version = $installed.Matches[0].Groups[1].Value.Replace("+", "_")
     return -not $latest.Contains("_$version.")
@@ -101,7 +101,7 @@ New-Directory -Path $datadir
 
 # Download and install launcher.
 Write-Host "`nChecking for Minecraft Launcher..." -ForegroundColor Cyan
-if (-not (Test-Path $launcherpath)) {
+if (-not (Test-Path -LiteralPath $launcherpath)) {
     if (-not (Save-Download -Uri $LauncherUrl -OutputFile $launcherpath -Description "Minecraft Launcher")) {
         Write-Host "Setup failed. Exiting." -ForegroundColor Red
         exit 1
@@ -113,7 +113,7 @@ if (-not (Test-Path $launcherpath)) {
 # Download and install Java runtime.
 Write-Host "`nChecking for Java runtime..." -ForegroundColor Cyan
 
-$installJava = -not (Test-Path $javaExePath -PathType Leaf)
+$installJava = -not (Test-Path -LiteralPath $javaExePath -PathType Leaf)
 if ($installJava) {
     Write-Host "Java runtime not found. Downloading and unzipping..." -ForegroundColor Yellow
 } elseif ($Update) {
@@ -140,18 +140,19 @@ if ($installJava) {
     Write-Host "Unzipping Java..." -ForegroundColor Yellow
     $extractPath = Join-Path $runtimepath "temurin-$JavaVersion-extract"
     try {
-        Remove-Item $extractPath -Recurse -Force -ErrorAction SilentlyContinue
-        New-Directory -Path $extractPath
-        Expand-Archive -Path $javaZipPath -DestinationPath $extractPath -Force
+        Remove-Item -LiteralPath $extractPath -Recurse -Force -ErrorAction SilentlyContinue
+        # Expand-Archive does not work in folders with square brackets in their name
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($javaZipPath, $extractPath)
 
-        $extractedJavaExe = Get-ChildItem -Path $extractPath -Filter 'java.exe' -Recurse | Select-Object -First 1
+        $extractedJavaExe = Get-ChildItem -LiteralPath $extractPath -Filter 'java.exe' -Recurse | Select-Object -First 1
         if (-not $extractedJavaExe) {
             throw "Failed to find java.exe in the downloaded archive."
         }
         $extractedJavaHome = $extractedJavaExe.Directory.Parent.FullName
         # Directory.Move renames, so it fails as a whole while Java is in use; Move-Item would move part of it
-        if (Test-Path $javaHome) {
-            Remove-Item $oldJavaHome -Recurse -Force -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $javaHome) {
+            Remove-Item -LiteralPath $oldJavaHome -Recurse -Force -ErrorAction SilentlyContinue
             try {
                 [System.IO.Directory]::Move($javaHome, $oldJavaHome)
             }
@@ -163,24 +164,24 @@ if ($installJava) {
             [System.IO.Directory]::Move($extractedJavaHome, $javaHome)
         }
         catch {
-            if (Test-Path $oldJavaHome) { [System.IO.Directory]::Move($oldJavaHome, $javaHome) }
+            if (Test-Path -LiteralPath $oldJavaHome) { [System.IO.Directory]::Move($oldJavaHome, $javaHome) }
             throw
         }
-        Remove-Item $oldJavaHome -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $oldJavaHome -Recurse -Force -ErrorAction SilentlyContinue
         Write-Host "Java extraction successful." -ForegroundColor Green
 
-        Remove-Item $javaZipPath -Force -ErrorAction SilentlyContinue
-        Remove-Item $extractPath -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $javaZipPath -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $extractPath -Recurse -Force -ErrorAction SilentlyContinue
     }
     catch {
-        Remove-Item $extractPath -Recurse -Force -ErrorAction SilentlyContinue
-        Remove-Item $javaZipPath -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $extractPath -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $javaZipPath -Force -ErrorAction SilentlyContinue
         Write-Error "Failed to extract Java Runtime. Details: $($_.Exception.Message)"
         exit 1
     }
 }
 
-if (Test-Path $javaExePath -PathType Leaf) {
+if (Test-Path -LiteralPath $javaExePath -PathType Leaf) {
     Write-Host "Java runtime found." -ForegroundColor Green
 } else {
     Write-Error "Java runtime was not found at $javaExePath."

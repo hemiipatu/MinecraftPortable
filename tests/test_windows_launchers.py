@@ -129,8 +129,8 @@ class WindowsLauncherTests:
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        # Spaces, brackets and ampersands break paths that are not quoted
-        self.root = Path(temporary.name) / "games (portable) & mods"
+        # Spaces, brackets and ampersands break paths that are not quoted or not taken literally
+        self.root = Path(temporary.name) / "games [portable] (1) & mods"
         self.bin = self.root / "bin"
         self.launcher = self.bin / "MinecraftLauncher.exe"
         self.runtime = self.bin / "runtime"
@@ -273,6 +273,18 @@ class BatchLauncherTests(WindowsLauncherTests, unittest.TestCase):
     script = "start_minecraft.bat"
     command = ("cmd.exe", "/d", "/c")
     update_option = "--update"
+
+    def test_settings_do_not_leak_into_the_command_prompt(self):
+        self.install(LATEST_JAVA)
+        (self.root / "prompt.bat").write_bytes(
+            b"@echo off\r\nset JAVA_HOME=before\r\ncall start_minecraft.bat\r\necho JAVA_HOME=%JAVA_HOME%\r\n"
+        )
+        result = subprocess.run(
+            [*self.command, "prompt.bat"], cwd=self.root, env=ENVIRONMENT, timeout=60,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, check=True,
+        )
+        self.assertIn("JAVA_HOME=before", result.stdout)
+        self.assert_started()
 
 
 if __name__ == "__main__":
