@@ -1,6 +1,7 @@
 """Runs the PowerShell and batch launchers on Windows, against a local server and a stand-in launcher."""
 
 import io
+import os
 import re
 import subprocess
 import sys
@@ -17,6 +18,9 @@ POWERSHELL = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass"]
 LATEST_JAVA = "25.0.2+10"
 JAVA_LTS = re.search(r'"java_lts=(\d+)"', (ROOT / "start_minecraft.bat").read_text()).group(1)
 JAVA_FOLDER = f"temurin-{JAVA_LTS}"
+
+# CI starts from PowerShell 7, whose modules do not work in the Windows PowerShell that runs the launcher
+ENVIRONMENT = {name: value for name, value in os.environ.items() if name.upper() != "PSMODULEPATH"}
 
 # Records how it was started; the rename means the test never reads half a file
 STAND_IN = """
@@ -118,7 +122,7 @@ class WindowsLauncherTests:
         subprocess.run(
             [*POWERSHELL, "-Command",
              "Add-Type -Path StandIn.cs -OutputAssembly StandIn.exe -OutputType WindowsApplication"],
-            cwd=folder, stdin=subprocess.DEVNULL, check=True,
+            cwd=folder, env=ENVIRONMENT, stdin=subprocess.DEVNULL, check=True,
         )
         cls.stand_in = (folder / "StandIn.exe").read_bytes()
 
@@ -147,7 +151,7 @@ class WindowsLauncherTests:
 
     def start(self, *options):
         return subprocess.Popen(
-            [*self.command, self.script, *options], cwd=self.root,
+            [*self.command, self.script, *options], cwd=self.root, env=ENVIRONMENT,
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         )
 
