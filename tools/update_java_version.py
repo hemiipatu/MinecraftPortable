@@ -32,10 +32,12 @@ SETTINGS = {
 }
 DOCS = ("README.md", "docs/INSTALLATION_GUIDE.md")
 # The ways the docs write the version, followed by the version itself
-DOC_PREFIX = r'(Java |JDK |temurin-|binary/latest/|\$JavaVersion = "|JAVA_LTS_VERSION = ")'
+DOC_PREFIX = r'(Java |JDK |temurin-|\$JavaVersion = "|JAVA_LTS_VERSION = ")'
 
 
 def fetch_json(url: str):
+    if not url.startswith("https://"):  # some addresses come from Mojang's answer
+        raise RuntimeError(f"Not an HTTPS address: {url}")
     request = urllib.request.Request(url, headers={"User-Agent": "MinecraftPortableJavaCheck/1.0"})
     with urllib.request.urlopen(request, timeout=30) as response:
         return json.load(response)
