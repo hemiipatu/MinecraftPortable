@@ -86,6 +86,12 @@ class UpdateJavaVersionTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "different Java versions"):
             updater.current_java(self.root)
 
+    def test_unexpected_minecraft_version_is_refused(self):
+        manifest = {"latest": {"release": "99.1\nfiles=[]"}, "versions": []}
+        with patch.object(updater, "fetch_json", return_value=manifest), \
+                self.assertRaisesRegex(RuntimeError, "Unexpected Minecraft version"):
+            updater.required_java()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import io
 import os
@@ -79,11 +80,62 @@ class PythonLauncherTests(unittest.TestCase):
              self.assertRaisesRegex(TypeError, "programming error"):
             launcher.download_file("https://example.test", self.root / "download")
 
+    def download(self, verify=None, url="https://example.test"):
+        """Downloads b"content", and returns the result, the output and the file."""
+        destination = self.root / "download"
+        response = mock.MagicMock(url=url)
+        response.__enter__.return_value = response
+        response.iter_content.return_value = [b"content"]
+        requests = mock.Mock(get=mock.Mock(return_value=response))
+        requests.exceptions.RequestException = ConnectionError
+        with mock.patch.object(launcher, "requests", requests), redirect_stdout(io.StringIO()) as output:
+            result = launcher.download_file("https://example.test", destination, verify)
+        self.assertFalse(destination.with_name("download.part").exists())
+        return result, output.getvalue(), destination
+
+    def test_download_is_kept_only_when_verified_and_sent_over_https(self):
+        result, _, destination = self.download(verify=lambda path: self.assertEqual(path.read_bytes(), b"content"))
+        self.assertTrue(result)
+        self.assertEqual(destination.read_bytes(), b"content")
+        destination.unlink()
+
+        for options, message in (
+            ({"verify": mock.Mock(side_effect=RuntimeError("not genuine"))}, "not genuine"),
+            ({"url": "http://example.test"}, "without HTTPS"),
+        ):
+            with self.subTest(message=message):
+                result, output, destination = self.download(**options)
+                self.assertFalse(result)
+                self.assertIn(message, output)
+                self.assertFalse(destination.exists())
+
+    def test_java_must_match_the_published_checksum(self):
+        path = self.root / "java"
+        path.write_bytes(b"java")
+        checksum = hashlib.sha256(b"java").hexdigest()
+        with mock.patch.object(launcher, "requests") as requests:
+            requests.get.return_value.text = f'[{{"checksum": "{checksum}"}}]'
+            launcher.check_java_checksum(path)
+            requests.get.return_value.text = f'[{{"checksum": "{"0" * 64}"}}]'
+            with self.assertRaisesRegex(RuntimeError, "checksum"):
+                launcher.check_java_checksum(path)
+
+    def test_windows_launcher_must_be_signed(self):
+        with mock.patch.dict(os.environ, {"SYSTEMROOT": "Windows", "PSModulePath": "newer"}), \
+             mock.patch.object(launcher.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            launcher.check_launcher_signature(self.root / "launcher")
+            self.assertEqual(run.call_args[1]["env"]["LAUNCHER_FILE"], str(self.root / "launcher"))
+            self.assertNotIn("PSModulePath", run.call_args[1]["env"])
+            run.return_value.returncode = 1
+            with self.assertRaisesRegex(RuntimeError, "not signed"):
+                launcher.check_launcher_signature(self.root / "launcher")
+
     def test_invalid_java_archive_is_reported_and_cleaned_up(self):
         archive = self.bin / "runtime" / "java.zip"
         archive.parent.mkdir(parents=True)
 
-        def download(url, output):
+        def download(url, output, verify=None):
             output.write_bytes(b"not a zip archive")
             return True
 
@@ -102,7 +154,7 @@ class PythonLauncherTests(unittest.TestCase):
         archive = self.bin / "runtime" / "java.zip"
         archive.parent.mkdir(parents=True)
 
-        def download(url, output):
+        def download(url, output, verify=None):
             output.write_bytes(b"archive")
             return True
 
@@ -125,7 +177,7 @@ class PythonLauncherTests(unittest.TestCase):
         (home / "release").write_text(f'IMPLEMENTOR_VERSION="Temurin-{installed}"\n')
         (runtime / "java-old").mkdir()  # left over from an update that was interrupted
 
-        def download(url, output):
+        def download(url, output, verify=None):
             with tarfile.open(output, "w:gz") as archive:
                 info = tarfile.TarInfo("jdk/bin/java" if archive_java else "jdk/readme")
                 info.size = 3
@@ -187,7 +239,7 @@ class PythonLauncherTests(unittest.TestCase):
         create_linux_archive(archive)
         destination = self.bin / "minecraft-launcher" / "minecraft-launcher"
 
-        def download(url, output):
+        def download(url, output, verify=None):
             shutil.copyfile(archive, output)
             return True
 
@@ -208,7 +260,7 @@ class PythonLauncherTests(unittest.TestCase):
         create_linux_archive(archive, executable=False)
         destination = self.bin / "minecraft-launcher" / "minecraft-launcher"
 
-        def download(url, output):
+        def download(url, output, verify=None):
             shutil.copyfile(archive, output)
             return True
 
@@ -235,7 +287,7 @@ class PythonLauncherTests(unittest.TestCase):
             elif args[:2] == ["hdiutil", "detach"]:
                 shutil.rmtree(Path(args[2]) / "Minecraft.app")
 
-        def download(url, output):
+        def download(url, output, verify=None):
             output.write_bytes(b"disk image")
             return True
 
@@ -260,7 +312,7 @@ class PythonLauncherTests(unittest.TestCase):
         def run(args, check):
             calls.append(args[:2])
 
-        def download(url, output):
+        def download(url, output, verify=None):
             output.write_bytes(b"disk image")
             return True
 
@@ -290,7 +342,7 @@ class PythonLauncherTests(unittest.TestCase):
             else:
                 shutil.rmtree(Path(args[2]) / "Minecraft.app")
 
-        def download(url, output):
+        def download(url, output, verify=None):
             output.write_bytes(b"disk image")
             return True
 
@@ -364,12 +416,13 @@ class ShellLauncherTests(unittest.TestCase):
             self.assertEqual(list((root / "bin").glob(".launcher-*")), [])
 
     def test_update_replaces_only_an_older_java(self):
-        for installed, latest, expected in (
-            ("25.0.1+8", "25.0.2_10", "new"),
-            ("25.0.2+10", "25.0.2_10", "installed"),
-            ("25.0.1+8", "", "installed"),  # Adoptium cannot be reached
+        for installed, latest, checksum_matches, expected in (
+            ("25.0.1+8", "25.0.2_10", True, "new"),
+            ("25.0.1+8", "25.0.2_10", False, "installed"),
+            ("25.0.2+10", "25.0.2_10", True, "installed"),
+            ("25.0.1+8", "", True, "installed"),  # Adoptium cannot be reached
         ):
-            with self.subTest(installed=installed, latest=latest), tempfile.TemporaryDirectory() as temporary:
+            with self.subTest(installed=installed, latest=latest, checksum_matches=checksum_matches), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 shutil.copyfile(ROOT / "start_minecraft.sh", root / "start_minecraft.sh")
                 app = root / "bin" / "minecraft-launcher" / "minecraft-launcher"
@@ -389,7 +442,16 @@ class ShellLauncherTests(unittest.TestCase):
                 tools.mkdir()
                 curl = tools / "curl"
                 url = f"https://example.test/jdk_hotspot_{latest}.tar.gz" if latest else ""
-                curl.write_text(f'#!/bin/sh\ncase "$*" in *redirect_url*) printf %s "{url}" ;; *) cat "{archive}" ;; esac\n')
+                checksum = hashlib.sha256(archive.read_bytes()).hexdigest() if checksum_matches else "0" * 64
+                curl.write_text(
+                    "#!/bin/sh\n"
+                    'for output; do :; done\n'  # the last argument
+                    'case "$*" in\n'
+                    f'*redirect_url*) printf %s "{url}" ;;\n'
+                    f"*assets/latest*) printf %s '\"checksum\": \"{checksum}\"' ;;\n"
+                    f'*) cp "{archive}" "$output" ;;\n'
+                    "esac\n"
+                )
                 curl.chmod(0o755)
                 env = {**os.environ, "PATH": str(tools) + os.pathsep + os.environ["PATH"]}
 
@@ -397,7 +459,7 @@ class ShellLauncherTests(unittest.TestCase):
                     ["bash", str(root / "start_minecraft.sh"), "--update"],
                     env=env, capture_output=True, text=True, check=False,
                 )
-                self.assertEqual(result.returncode, 0 if latest else 1, result.stdout)
+                self.assertEqual(result.returncode, 0 if latest and checksum_matches else 1, result.stdout)
                 self.assertEqual((home / "bin" / "java").read_text(), expected)
                 self.assertEqual([path.name for path in home.parent.iterdir()], [home.name])
 

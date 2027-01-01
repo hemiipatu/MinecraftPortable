@@ -20,6 +20,8 @@ param(
 $JavaVersion = "25"
 $LauncherUrl = "https://launcher.mojang.com/download/Minecraft.exe"
 $JavaApiUrl = "https://api.adoptium.net/v3/binary/latest/$($JavaVersion)/ga/windows/x64/jdk/hotspot/normal/eclipse?project=jdk"
+$JavaChecksumUrl = "https://api.adoptium.net/v3/assets/latest/$($JavaVersion)/hotspot?os=windows&architecture=x64&image_type=jdk&vendor=eclipse"
+$CurlOptions = "--fail", "--silent", "--show-error", "--proto", "=https"
 
 # Paths
 $locationroot = $PSScriptRoot
@@ -48,7 +50,8 @@ function Save-Download {
     param(
         [Parameter(Mandatory=$true)][string]$Uri,
         [Parameter(Mandatory=$true)][string]$OutputFile,
-        [string]$Description = "File"
+        [string]$Description = "File",
+        [Parameter(Mandatory=$true)][scriptblock]$Verify
     )
     Write-Host "Downloading $($Description)..." -ForegroundColor Yellow
     # Renamed once complete, so an interrupted download is never taken for an installed file
@@ -59,13 +62,14 @@ function Save-Download {
             throw "curl.exe was not found at $curlPath."
         }
 
-        & $curlPath --fail --location --silent --show-error --output $partialFile $Uri
+        & $curlPath @CurlOptions --location --output $partialFile $Uri
         if ($LASTEXITCODE -ne 0) {
             throw "curl.exe exited with code $LASTEXITCODE."
         }
         if (-not (Test-Path -LiteralPath $partialFile -PathType Leaf) -or (Get-Item -LiteralPath $partialFile).Length -eq 0) {
             throw "Download failed: File is missing or empty at $($partialFile)."
         }
+        & $Verify $partialFile
         Move-Item -LiteralPath $partialFile -Destination $OutputFile -Force -ErrorAction Stop
         Write-Host "Download successful: $($Description)" -ForegroundColor Green
         return $true
@@ -77,10 +81,31 @@ function Save-Download {
     }
 }
 
+function Assert-LauncherSignature {
+    param([string]$Path)
+    $signature = Get-AuthenticodeSignature -LiteralPath $Path
+    if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.GetNameInfo('SimpleName', $false) -notin 'Mojang AB', 'Microsoft Corporation') {
+        throw "The file is not signed by Mojang, so it was deleted."
+    }
+}
+
+function Assert-JavaChecksum {
+    param([string]$Path)
+    $curlPath = Join-Path $env:SystemRoot "System32\curl.exe"
+    $published = (& $curlPath @CurlOptions $JavaChecksumUrl) -join "`n"
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not get the checksum from Adoptium."
+    }
+    $checksum = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+    if (-not $published.Contains("`"$checksum`"")) {
+        throw "The file does not match Adoptium's checksum, so it was deleted."
+    }
+}
+
 function Test-JavaOutdated {
     # Adoptium redirects to a file named after the version, such as ..._hotspot_25.0.1_8.zip
     $curlPath = Join-Path $env:SystemRoot "System32\curl.exe"
-    $latest = & $curlPath --fail --silent --show-error --output NUL --write-out "%{redirect_url}" $JavaApiUrl
+    $latest = & $curlPath @CurlOptions --output NUL --write-out "%{redirect_url}" $JavaApiUrl
     if ($LASTEXITCODE -ne 0 -or -not $latest) {
         throw "Could not check for a newer Java. The installed one was kept."
     }
@@ -102,7 +127,7 @@ New-Directory -Path $datadir
 # Download and install launcher.
 Write-Host "`nChecking for Minecraft Launcher..." -ForegroundColor Cyan
 if (-not (Test-Path -LiteralPath $launcherpath)) {
-    if (-not (Save-Download -Uri $LauncherUrl -OutputFile $launcherpath -Description "Minecraft Launcher")) {
+    if (-not (Save-Download -Uri $LauncherUrl -OutputFile $launcherpath -Description "Minecraft Launcher" -Verify ${function:Assert-LauncherSignature})) {
         Write-Host "Setup failed. Exiting." -ForegroundColor Red
         exit 1
     }
@@ -132,7 +157,7 @@ if ($installJava) {
 }
 
 if ($installJava) {
-    if (-not (Save-Download -Uri $JavaApiUrl -OutputFile $javaZipPath -Description "Java Runtime")) {
+    if (-not (Save-Download -Uri $JavaApiUrl -OutputFile $javaZipPath -Description "Java Runtime" -Verify ${function:Assert-JavaChecksum})) {
         Write-Host "Setup failed. Exiting." -ForegroundColor Red
         exit 1
     }

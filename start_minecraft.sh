@@ -27,9 +27,15 @@ LAUNCHER_URL="https://launcher.mojang.com/download/Minecraft.tar.gz"
 
 # Adoptium returns the latest patch for the configured LTS feature release.
 JAVA_URL="https://api.adoptium.net/v3/binary/latest/${JAVA_LTS_VERSION}/ga/linux/x64/jdk/hotspot/normal/eclipse?project=jdk"
+JAVA_CHECKSUM_URL="https://api.adoptium.net/v3/assets/latest/${JAVA_LTS_VERSION}/hotspot?os=linux&architecture=x64&image_type=jdk&vendor=eclipse"
+JAVA_ARCHIVE="${ROOT_DIR}/bin/runtime/temurin-${JAVA_LTS_VERSION}.tar.gz"
 JAVA_HOME_BIN="${JAVA_HOME}/bin/java"
 
 # Helpers
+
+download() {
+    curl -fsS --proto '=https' "$@"
+}
 
 create_dirs() {
     echo "Ensuring necessary directories exist..."
@@ -39,7 +45,7 @@ create_dirs() {
 # Adoptium redirects to a file named after the version, such as ..._hotspot_25.0.1_8.tar.gz
 java_is_outdated() {
     local latest installed=""
-    if ! latest="$(curl -fsS -o /dev/null -w '%{redirect_url}' "${JAVA_URL}")" || [ -z "${latest}" ]; then
+    if ! latest="$(download -o /dev/null -w '%{redirect_url}' "${JAVA_URL}")" || [ -z "${latest}" ]; then
         echo "ERROR: Could not check for a newer Java. The installed one was kept."
         exit 1
     fi
@@ -49,16 +55,35 @@ java_is_outdated() {
     [ -z "${installed}" ] || [[ "${latest}" != *"_${installed/+/_}."* ]]
 }
 
+# Whether Adoptium publishes the checksum of the downloaded Java
+java_matches_checksum() {
+    local published checksum
+    published="$(download "${JAVA_CHECKSUM_URL}")" || return 1
+    checksum="$(sha256sum < "${JAVA_ARCHIVE}")" || return 1
+    [[ "${published}" == *"\"${checksum%% *}\""* ]]
+}
+
 download_and_extract_java() {
     echo "Downloading the latest Adoptium LTS (Java ${JAVA_LTS_VERSION})..."
 
     rm -rf "${JAVA_EXTRACT_PATH}"
     mkdir -p "${JAVA_EXTRACT_PATH}"
-    if ! curl -fsSL "${JAVA_URL}" | tar -xz -C "${JAVA_EXTRACT_PATH}" --strip-components=1; then
-        rm -rf "${JAVA_EXTRACT_PATH}"
-        echo "ERROR: Failed to download and extract Java. Check network connection and URL."
+    if ! download -L "${JAVA_URL}" -o "${JAVA_ARCHIVE}"; then
+        rm -rf "${JAVA_EXTRACT_PATH}" "${JAVA_ARCHIVE}"
+        echo "ERROR: Failed to download Java. Check network connection and URL."
         exit 1
     fi
+    if ! java_matches_checksum; then
+        rm -rf "${JAVA_EXTRACT_PATH}" "${JAVA_ARCHIVE}"
+        echo "ERROR: The downloaded Java does not match Adoptium's checksum, or it could not be checked."
+        exit 1
+    fi
+    if ! tar -xzf "${JAVA_ARCHIVE}" -C "${JAVA_EXTRACT_PATH}" --strip-components=1; then
+        rm -rf "${JAVA_EXTRACT_PATH}" "${JAVA_ARCHIVE}"
+        echo "ERROR: Failed to extract Java."
+        exit 1
+    fi
+    rm -f "${JAVA_ARCHIVE}"
     if [ ! -f "${JAVA_EXTRACT_PATH}/bin/java" ]; then
         rm -rf "${JAVA_EXTRACT_PATH}"
         echo "ERROR: Java extraction completed, but java was not found."
@@ -87,7 +112,7 @@ check_and_start() {
         echo "Minecraft Launcher not found. Downloading..."
         local extract_path
         extract_path="$(mktemp -d "${ROOT_DIR}/bin/.launcher-XXXXXX")"
-        if ! curl -fsSL "${LAUNCHER_URL}" | tar -xz -C "${extract_path}" minecraft-launcher/minecraft-launcher; then
+        if ! download -L "${LAUNCHER_URL}" | tar -xz -C "${extract_path}" minecraft-launcher/minecraft-launcher; then
             rm -rf "${extract_path}"
             echo "ERROR: Failed to download or extract Minecraft Launcher."
             return 1
