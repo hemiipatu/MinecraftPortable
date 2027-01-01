@@ -51,24 +51,27 @@ function Save-Download {
         [string]$Description = "File"
     )
     Write-Host "Downloading $($Description)..." -ForegroundColor Yellow
+    # Renamed once complete, so an interrupted download is never taken for an installed file
+    $partialFile = "$OutputFile.part"
     try {
         $curlPath = Join-Path $env:SystemRoot "System32\curl.exe"
         if (-not (Test-Path $curlPath -PathType Leaf)) {
             throw "curl.exe was not found at $curlPath."
         }
 
-        & $curlPath --fail --location --silent --show-error --output $OutputFile $Uri
+        & $curlPath --fail --location --silent --show-error --output $partialFile $Uri
         if ($LASTEXITCODE -ne 0) {
             throw "curl.exe exited with code $LASTEXITCODE."
         }
-        if (-not (Test-Path $OutputFile -PathType Leaf) -or (Get-Item $OutputFile).Length -eq 0) {
-            throw "Download failed: File is missing or empty at $($OutputFile)."
+        if (-not (Test-Path $partialFile -PathType Leaf) -or (Get-Item $partialFile).Length -eq 0) {
+            throw "Download failed: File is missing or empty at $($partialFile)."
         }
+        Move-Item $partialFile $OutputFile -Force -ErrorAction Stop
         Write-Host "Download successful: $($Description)" -ForegroundColor Green
         return $true
     }
     catch {
-        Remove-Item $OutputFile -Force -ErrorAction SilentlyContinue
+        Remove-Item $partialFile -Force -ErrorAction SilentlyContinue
         Write-Error "Failed to download $($Description). Details: $($_.Exception.Message)"
         return $false
     }

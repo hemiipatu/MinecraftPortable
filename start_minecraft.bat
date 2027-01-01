@@ -53,9 +53,10 @@ echo Checking for Minecraft Launcher...
 IF NOT exist "%launcherpath%" (
     echo Launcher not found. Downloading...
 
-    "%curl%" --fail --location --silent --show-error "%launcher_url%" -o "%launcherpath%"
+    rem Renamed once complete, so an interrupted download is never taken for an installed launcher
+    "%curl%" --fail --location --silent --show-error "%launcher_url%" -o "%launcherpath%.part" && move /y "%launcherpath%.part" "%launcherpath%" >nul
     IF errorlevel 1 (
-        del "%launcherpath%" 2>nul
+        del "%launcherpath%.part" 2>nul
         echo ERROR: Failed to download Minecraft Launcher. Exiting.
         pause
         exit /b 1
