@@ -22,6 +22,8 @@ $LauncherUrl = "https://launcher.mojang.com/download/Minecraft.exe"
 $JavaApiUrl = "https://api.adoptium.net/v3/binary/latest/$($JavaVersion)/ga/windows/x64/jdk/hotspot/normal/eclipse?project=jdk"
 $JavaChecksumUrl = "https://api.adoptium.net/v3/assets/latest/$($JavaVersion)/hotspot?os=windows&architecture=x64&image_type=jdk&vendor=eclipse"
 $CurlOptions = "--fail", "--silent", "--show-error", "--proto", "=https"
+# Gives up on a stalled download instead of waiting forever
+$CurlOptions += "--connect-timeout", "30", "--speed-limit", "1000", "--speed-time", "60", "--retry", "3"
 
 # Paths
 $locationroot = $PSScriptRoot

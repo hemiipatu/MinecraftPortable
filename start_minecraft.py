@@ -153,11 +153,13 @@ def safe_extract_tar(archive_path: Path, destination: Path) -> None:
             archive.extractall(destination, filter="data")
             return
 
+        # Older Python versions: each member is checked against the links already extracted
         root = destination.resolve()
-        for member in archive.getmembers():
-            if not is_within(root, member.name) or member.issym() or member.islnk():
+        for member in archive:
+            target = os.path.join(os.path.dirname(member.name), member.linkname) if member.issym() else member.linkname
+            if not is_within(root, member.name) or not is_within(root, target):
                 raise RuntimeError(f"Unsafe TAR member: {member.name}")
-        archive.extractall(destination)
+            archive.extract(member, destination)
 
 
 def install_macos_launcher(archive_path: Path) -> None:
