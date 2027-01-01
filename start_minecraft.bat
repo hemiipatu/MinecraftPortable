@@ -81,10 +81,8 @@ IF NOT exist "%java_exe_path%" (
 IF defined install_java (
     "%curl%" --fail --location --silent --show-error "%java_url%" -o "%java_zip_path%"
     IF errorlevel 1 (
-        del "%java_zip_path%" 2>nul
-        echo ERROR: Failed to download Java Runtime. Exiting.
-        pause
-        exit /b 1
+        set "java_error=Failed to download Java Runtime. Exiting."
+        goto java_failed
     )
     
     echo Unzipping Java...
@@ -92,42 +90,36 @@ IF defined install_java (
     mkdir "%java_extract_path%"
     "%tar%" -xf "%java_zip_path%" -C "%java_extract_path%" --strip-components 1
     IF errorlevel 1 (
-        rmdir /s /q "%java_extract_path%" 2>nul
-        del "%java_zip_path%" 2>nul
-        echo ERROR: Failed to extract Java Runtime. Exiting.
-        pause
-        exit /b 1
+        set "java_error=Failed to extract Java Runtime. Exiting."
+        goto java_failed
     )
 
     IF NOT exist "%java_extract_path%\bin\java.exe" (
-        rmdir /s /q "%java_extract_path%" 2>nul
-        del "%java_zip_path%" 2>nul
-        echo ERROR: Failed to verify Java Runtime. Exiting.
-        pause
-        exit /b 1
+        set "java_error=Failed to verify Java Runtime. Exiting."
+        goto java_failed
     )
     rem Renaming fails as a whole while Java is in use, so the installed one is never left half deleted
     IF exist "%java_home%" (
         IF exist "%java_old%" rmdir /s /q "%java_old%"
         move "%java_home%" "%java_old%" >nul
-        IF errorlevel 1 goto java_in_use
+        IF errorlevel 1 (
+            set "java_error=The installed Java is in use. Close Minecraft and try again."
+            goto java_failed
+        )
     )
     move "%java_extract_path%" "%java_home%" >nul
     IF errorlevel 1 (
         IF exist "%java_old%" move "%java_old%" "%java_home%" >nul
-        del "%java_zip_path%" 2>nul
-        echo ERROR: Failed to install Java Runtime. Exiting.
-        pause
-        exit /b 1
+        set "java_error=Failed to install Java Runtime. Exiting."
+        goto java_failed
     )
     
     del "%java_zip_path%"
     IF exist "%java_old%" rmdir /s /q "%java_old%"
     
     IF NOT exist "%java_exe_path%" (
-        echo ERROR: Failed to extract Java Runtime. Exiting.
-        pause
-        exit /b 1
+        set "java_error=Failed to extract Java Runtime. Exiting."
+        goto java_failed
     )
 )
 
@@ -140,10 +132,10 @@ start "" "%launcherpath%" --workDir "%datadir%" --lockDir "%datadir%\.minecraft"
 exit /b 0
 
 :: Outside the blocks above, because exit /b loses its code when nested that deep
-:java_in_use
+:java_failed
 rmdir /s /q "%java_extract_path%" 2>nul
 del "%java_zip_path%" 2>nul
-echo ERROR: The installed Java is in use. Close Minecraft and try again.
+echo ERROR: %java_error%
 pause
 exit /b 1
 
