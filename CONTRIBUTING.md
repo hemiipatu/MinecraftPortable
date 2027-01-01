@@ -47,3 +47,5 @@ python -m unittest discover -s tests -v
 ruff check --select E4,E7,E9,F,I,BLE,SIM,PLW1510 start_minecraft.py tests tools
 shellcheck start_minecraft.sh
 ```
+
+The PowerShell and batch launcher tests run only on Windows, and are skipped elsewhere.
