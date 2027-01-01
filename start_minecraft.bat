@@ -54,7 +54,6 @@ set "powershell=%systemroot%\system32\WindowsPowerShell\v1.0\powershell.exe"
 set "tar=%systemroot%\system32\tar.exe"
 
 :: Download and install launcher
-IF NOT exist "%bindir%" mkdir "%bindir%"
 IF NOT exist "%runtimepath%" mkdir "%runtimepath%"
 IF NOT exist "%datadir%" mkdir "%datadir%"
 
@@ -130,11 +129,6 @@ IF defined install_java (
     
     del "%java_zip_path%"
     IF exist "%java_old%" rmdir /s /q "%java_old%"
-    
-    IF NOT exist "%java_exe_path%" (
-        set "java_error=Failed to extract Java Runtime. Exiting."
-        goto java_failed
-    )
 )
 
 :: Launch Minecraft

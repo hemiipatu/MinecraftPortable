@@ -190,7 +190,7 @@ class PythonLauncherTests(unittest.TestCase):
              mock.patch.object(launcher, "JAVA_ARCHIVE_EXT", "zip"), \
              mock.patch.object(launcher, "JAVA_EXE_PATH", self.root / "missing-java"), \
              mock.patch.object(launcher, "download_file", side_effect=download), \
-             mock.patch.object(launcher, "safe_extract_zip", side_effect=TypeError("programming error")), \
+             mock.patch.object(launcher.zipfile, "ZipFile", side_effect=TypeError("programming error")), \
              self.assertRaisesRegex(TypeError, "programming error"):
             launcher.check_and_install_java()
         self.assertFalse(archive.exists())
