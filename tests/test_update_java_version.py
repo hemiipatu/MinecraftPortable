@@ -92,6 +92,10 @@ class UpdateJavaVersionTests(unittest.TestCase):
                 self.assertRaisesRegex(RuntimeError, "Unexpected Minecraft version"):
             updater.required_java()
 
+    def test_address_without_https_is_refused(self):
+        with self.assertRaisesRegex(RuntimeError, "Not an HTTPS address"):
+            updater.fetch_json("file:///etc/passwd")
+
 
 if __name__ == "__main__":
     unittest.main()
