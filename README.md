@@ -18,7 +18,7 @@
 
 1. **Downloads the official Minecraft Launcher** automatically
 2. **Downloads its own Java runtime** (Adoptium JDK 25 LTS) and offers it to the launcher, which may use the Java that comes with Minecraft instead
-3. **Stores all game data locally** in organized subdirectories
+3. **Stores all game data locally** in organised subdirectories
 4. **Supports cross-platform execution** via PowerShell, batch, Python, and shell scripts
 5. **Eliminates system-wide installation** requirements
 
@@ -61,10 +61,11 @@ For detailed platform-specific installation steps, see the [Installation Guide](
    ```
 
    The script will:
-   - Create necessary directories (`bin`, `runtime`, `data`)
+   - Create necessary directories (`bin`, `bin/runtime`, `data`)
    - Download Minecraft Launcher if missing
    - Download and unzip Java 25 LTS if missing
-   - Launch the game with portable data storage
+   - Check both downloads before using them
+   - Start the Minecraft Launcher with portable data storage
 
 #### Using Batch File
 
@@ -85,7 +86,12 @@ For detailed platform-specific installation steps, see the [Installation Guide](
    python --version
    ```
 
-2. **Run the Python launcher:**
+2. **Install the download dependency:**
+   ```powershell
+   python -m pip install requests
+   ```
+
+3. **Run the Python launcher:**
    ```powershell
    python start_minecraft.py
    ```
@@ -100,12 +106,7 @@ For detailed platform-specific installation steps, see the [Installation Guide](
    cd MinecraftPortable
    ```
 
-2. **Make the script executable:**
-   ```bash
-   chmod +x start_minecraft.sh
-   ```
-
-3. **Run the launcher:**
+2. **Run the launcher:**
    ```bash
    ./start_minecraft.sh
    ```
@@ -172,7 +173,7 @@ Downloads Minecraft Launcher if missing
         ↓
 Downloads Adoptium Java 25 LTS if missing
         ↓
-Extracts Java to local runtime directory
+Checks the downloads, and extracts Java to the local runtime directory
         ↓
 Sets JAVA_HOME environment variable
         ↓
@@ -187,6 +188,7 @@ After first run, the following structure is created:
 
 ```
 MinecraftPortable/
+├── .github/                            (Issue forms, pull request template and workflows)
 ├── bin/
 │   ├── MinecraftLauncher.exe           (Windows launcher; platform-dependent)
 │   ├── minecraft-launcher/             (Linux launcher)
@@ -211,7 +213,10 @@ MinecraftPortable/
 ├── start_minecraft.bat                 (Batch launcher)
 ├── start_minecraft.py                  (Python launcher)
 ├── start_minecraft.sh                  (Shell launcher)
-└── README.md
+├── CONTRIBUTING.md                     (Commit message conventions)
+├── LICENSE
+├── README.md
+└── SECURITY.md                         (Vulnerability reporting)
 ```
 
 ## 🧩 Components
@@ -282,8 +287,10 @@ $LauncherUrl = "https://your-custom-url/MinecraftLauncher.exe"
 Instead of auto-downloading Java, point to an existing installation:
 
 1. Edit the relevant launcher script
-2. Set `JAVA_HOME` environment variable to your Java directory
-3. Comment out or remove the Java download/extraction section
+2. Set its Java folder to yours, the one that contains `bin`: `$javaHome` in PowerShell, `java_home` in batch, `JAVA_HOME` in Bash, or `JAVA_DIR` in Python (on macOS, the folder that contains `Contents`)
+3. Do not use the update option, which would replace that folder
+
+The script finds Java there and skips the download.
 
 ## 🐛 Troubleshooting
 
@@ -299,7 +306,7 @@ Instead of auto-downloading Java, point to an existing installation:
 
 2. **Verify URLs are accessible:**
    - Minecraft Launcher: https://launcher.mojang.com/download/Minecraft.exe
-   - Adoptium API: https://api.adoptium.net/v3/binary/latest/25/ga
+   - Adoptium API: https://api.adoptium.net/v3/info/available_releases
 
 3. **Check disk space:**
    ```powershell
@@ -341,7 +348,7 @@ Instead of auto-downloading Java, point to an existing installation:
 
 ### Permission denied on Linux
 
-**Problem:** Script shows permission error when executing
+**Problem:** Script shows permission error when executing, for example after extracting a ZIP download
 
 **Solution:**
 ```bash
@@ -361,8 +368,8 @@ python3 start_minecraft.py
 
 ## 🔒 Security
 
-- **No system modification:** Portable installation makes no changes to Windows Registry or system files
-- **Local storage:** All game data remains in the portable directory; no files written to `%appdata%`
+- **No system modification:** The scripts install nothing system-wide and make no changes to the Windows Registry or system files
+- **Local storage:** The scripts write only to the portable directory and tell the launcher to keep its data there. The Minecraft Launcher itself may still keep some things elsewhere, such as your sign-in
 - **Official sources:** Launcher and Java downloaded from official Mojang and Adoptium repositories
 - **Checked downloads:** Every download must use HTTPS. Java must match the SHA-256 checksum Adoptium publishes, and the Windows launcher must be signed by Mojang; anything else is deleted. Mojang publishes no checksum for the Linux launcher, and the macOS one is not checked by the script.
 - **Standalone:** Game doesn't depend on system-wide Java installation, reducing compatibility issues
@@ -384,6 +391,7 @@ To report a vulnerability privately, see the [Security Policy](SECURITY.md).
 |------|---------|----------|
 | `.github/ISSUE_TEMPLATE/config.yml` | Issue chooser settings and support links | All |
 | `.github/ISSUE_TEMPLATE/issue.yml` | Reusable form for reporting issues and suggestions | All |
+| `.github/pull_request_template.md` | Checklist for pull requests | All |
 | `.github/workflows/ci.yml` | Launcher tests, Ruff and ShellCheck | Linux, Windows |
 | `.github/workflows/codeql.yml` | CodeQL security analysis | Linux |
 | `.github/workflows/source_health.yml` | Weekly check of the launcher and Java download sources | All |
@@ -429,4 +437,4 @@ To report issues or suggest improvements:
 
 ---
 
-**Last Updated:** December 2026
+**Last Updated:** January 2027

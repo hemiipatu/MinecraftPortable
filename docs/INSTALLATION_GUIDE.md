@@ -37,14 +37,16 @@ MinecraftPortable/
 │   └── runtime/         # Downloaded Adoptium Java runtime
 ├── data/                # Minecraft working data
 ├── docs/                # Installation guide
-├── tests/               # Launcher tests
+├── tests/               # Launcher and tool tests
+├── tools/               # Java version check
 └── start_minecraft.*    # Platform launcher scripts
 ```
 
 This installation will:
 - ✅ Download the official Minecraft Launcher and Adoptium Java 25 into the project folder
 - ✅ Keep Minecraft's working data in `data`
-- ✅ **NOT** install the launcher or Java system-wide, or write to `%appdata%` or `~/.minecraft`
+- ✅ Check the downloads before using them (see [Security Notes](#-security-notes))
+- ✅ **NOT** install the launcher or Java system-wide
 
 ---
 
@@ -101,9 +103,10 @@ python -m pip install requests
 #### 🐧 Linux: Bash script
 
 ```bash
-chmod +x start_minecraft.sh
 ./start_minecraft.sh
 ```
+
+If this shows "Permission denied", for example after extracting a ZIP download, run `chmod +x start_minecraft.sh` first.
 
 #### 🐧 Linux: Python script
 
@@ -238,6 +241,7 @@ uninstall separately installed copies of the Minecraft Launcher.
 ## 🔒 Security Notes
 
 - **Official sources:** Download the repository from its official GitHub page. The scripts download the launcher from Mojang and Java from [Adoptium](https://adoptium.net/).
+- **Checked downloads:** Java must match Adoptium's published checksum, and the Windows launcher must be signed by Mojang. The Linux and macOS launchers rely on HTTPS alone.
 - **No administrator access:** The scripts do not require administrator/root privileges for normal use.
 - **Local data:** Keep the project folder on storage you trust and make backups of `data`.
 - **Portability limits:** Portable game data does not mean that Minecraft account authentication or every operating-system setting is stored in this folder.
@@ -265,4 +269,4 @@ If you encounter issues not covered here:
 
 ---
 
-**Last Updated:** December 2026
+**Last Updated:** January 2027
